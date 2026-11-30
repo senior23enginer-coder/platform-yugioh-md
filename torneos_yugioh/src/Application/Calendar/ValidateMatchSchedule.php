@@ -17,6 +17,7 @@ final readonly class ValidateMatchSchedule
         ?string $venue,
         array $participantIds,
         array $manualDeckIds,
+        bool $manualCapacityOverride = false,
     ): array {
         $settings = $this->reader->settings();
         $date = trim((string) $scheduledOn);
@@ -80,6 +81,7 @@ final readonly class ValidateMatchSchedule
             return $dayError;
         }
         if (
+            !$manualCapacityOverride &&
             $this->reader->pendingCount($date, $matchId) + $ffaCount >=
                 MatchSchedulePolicy::maxPerDay($settings) &&
             !$this->reader->canDisplaceQualifier($matchId, $date)

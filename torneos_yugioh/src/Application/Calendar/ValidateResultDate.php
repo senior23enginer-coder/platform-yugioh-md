@@ -11,7 +11,7 @@ final readonly class ValidateResultDate
 {
     public function __construct(private ResultDateReader $reader, private Clock $clock) {}
 
-    public function execute(int $matchId): array
+    public function execute(int $matchId, bool $manual = false): array
     {
         $settings = $this->reader->settings();
         if (!SettingValue::enabled($settings, 'result_date_guard')) {
@@ -46,6 +46,16 @@ final readonly class ValidateResultDate
                 'ok' => false,
                 'state' => 'sin_fecha',
                 'message' => 'No se puede registrar resultado: el duelo no tiene fecha programada.',
+            ];
+        }
+        // Manual capture may depart from the planned date; eligibility and
+        // missing-date checks above still apply. Automatic callers stay strict.
+        if ($manual) {
+            return [
+                'ok' => true,
+                'state' => 'manual_date_allowed',
+                'message' => 'Inicio manual permitido fuera de la fecha programada.',
+                'scheduled_on' => $scheduledOn,
             ];
         }
         return MatchSchedulePolicy::resultDate(

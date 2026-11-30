@@ -16,7 +16,10 @@ final readonly class NativeMatchScheduleServices implements MatchScheduleService
         ?string $startsAt,
         string $venue,
     ): array {
-        return \ygo_validate_match_schedule($this->pdo, $matchId, $scheduledOn, $startsAt, $venue);
+        // This adapter is used only by the explicit reschedule command.
+        return \StationX\Yugioh\Infrastructure\Composition\MatchScheduleValidationModule::schedule(
+            $this->pdo,
+        )->execute($matchId, $scheduledOn, $startsAt, $venue, [], [], true);
     }
 
     public function rebuildCalendar(int $competitionId, string $phase): void

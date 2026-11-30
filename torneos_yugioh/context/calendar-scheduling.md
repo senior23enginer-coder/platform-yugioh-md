@@ -30,3 +30,15 @@ Esta migración no comprende todavía toda la generación de fixtures, las migra
 `calendar_architecture_test.php` prueba puertos en memoria y SQLite aislado. Sus 49 comprobaciones incluyen 13 escenarios capturados antes de sustituir las funciones: devuelve los mismos resultados, errores, filas modificadas y llamadas de proyección. También comprueba prioridad de clasificatorios, filtros por temporada, orden, fallos de escritura y propiedad de transacciones. No se accede a producción.
 
 La regla original de cadencia se añadió a `domain-extractions.json` únicamente después de comprobar su huella real contra `source-function-map.json`. Las 42 entradas anteriores y sus huellas permanecen intactas. La suite compara ahora 43 algoritmos originales y sus firmas. La ejecución específica de `UPDATE ... JOIN` y la concurrencia entre conexiones siguen requiriendo un MySQL de pruebas; SQLite no certifica esas operaciones.
+
+## Excepciones manuales (30/11/2026)
+
+El inicio/captura manual de un duelo con fecha registrada permite adelantarse o
+registrarse después de esa fecha, conservando los requisitos del evento y el
+orden de duelos. La fecha planificada no se cambia al iniciar manualmente.
+
+El comando manual de reprogramación permite superar únicamente la capacidad
+diaria; conserva fecha válida, horarios, sede, disponibilidad y conflictos del
+mismo deck. Un duelo finalizado sigue protegido. El adaptador manual pasa una
+excepción explícita al validador; los generadores y validadores automáticos
+mantienen el límite configurado. No se desactivan restricciones globales.

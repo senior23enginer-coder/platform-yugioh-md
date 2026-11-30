@@ -507,4 +507,95 @@ calendarCheck(
 );
 $pdo->rollBack();
 calendarCheck(calendarState($pdo) === $before, 'Storage error escaped caller rollback');
+// Two explicit manual exceptions must not weaken automatic scheduling.
+$dateReader = new class implements \StationX\Yugioh\Application\Calendar\ResultDateReader {
+    public bool $blocked = false;
+    public function settings(): array
+    {
+        return [
+            'result_date_guard' => '1',
+            'allow_early_results' => '0',
+            'allow_overdue_results' => '0',
+        ];
+    }
+    public function match(int $id): ?array
+    {
+        return $id ? ['scheduled_on' => '2099-01-01', 'competition_id' => 1] : null;
+    }
+    public function gate(int $id): array
+    {
+        return [
+            'can_execute' => !$this->blocked,
+            'message' => 'Blocked event',
+            'dependencies' => [],
+        ];
+    }
+};
+$clock = new class implements \StationX\Yugioh\Application\Shared\Clock {
+    public function now(): DateTimeImmutable
+    {
+        return new DateTimeImmutable('2026-11-30');
+    }
+};
+$dateValidator = new \StationX\Yugioh\Application\Calendar\ValidateResultDate($dateReader, $clock);
+calendarCheck(!$dateValidator->execute(1)['ok'], 'Automatic date validation weakened');
+calendarCheck($dateValidator->execute(1, true)['ok'], 'Manual early duel blocked');
+calendarCheck(!$dateValidator->execute(0, true)['ok'], 'Manual command accepted missing match');
+$dateReader->blocked = true;
+calendarCheck(
+    !$dateValidator->execute(1, true)['ok'],
+    'Manual date exception bypassed event prerequisites',
+);
+$scheduleReader = new class implements
+    \StationX\Yugioh\Application\Calendar\MatchScheduleValidationReader
+{
+    public bool $busy = false;
+    public function settings(): array
+    {
+        return ['max_matches_per_day' => '3', 'valid_weekdays' => '1,2,3,4,5,6,0'];
+    }
+    public function participants(int $id, array $explicit): array
+    {
+        return ['a' => 10, 'b' => 20];
+    }
+    public function freeForAll(string $date): array
+    {
+        return [];
+    }
+    public function availableFrom(array $ids): string
+    {
+        return '';
+    }
+    public function busyMatches(string $date, int $id): array
+    {
+        return $this->busy ? [['a' => 10]] : [];
+    }
+    public function pendingCount(string $date, int $id): int
+    {
+        return 3;
+    }
+    public function canDisplaceQualifier(int $id, string $date): bool
+    {
+        return false;
+    }
+};
+$validator = new \StationX\Yugioh\Application\Calendar\ValidateMatchSchedule($scheduleReader);
+calendarCheck(
+    $validator->execute(1, '2026-11-30', '19:00', '', [], [])['state'] === 'capacidad_dia',
+    'Automatic daily limit weakened',
+);
+calendarCheck(
+    $validator->execute(1, '2026-11-30', '19:00', '', [], [], true)['ok'],
+    'Manual move to full day blocked',
+);
+calendarCheck(
+    !$validator->execute(1, '2026-02-30', '19:00', '', [], [], true)['ok'],
+    'Manual exception accepted invalid date',
+);
+$scheduleReader->busy = true;
+calendarCheck(
+    $validator->execute(1, '2026-11-30', '19:00', '', [], [], true)['state'] === 'deck_ocupado',
+    'Manual capacity exception bypassed participant conflict',
+);
+
 echo "PASS $count checks: calendar ports, 13 original scenarios, stable ordering and caller-owned transactions.\n";

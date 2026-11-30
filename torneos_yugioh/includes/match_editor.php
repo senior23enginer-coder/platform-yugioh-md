@@ -67,13 +67,9 @@ function ygo_match_editor_schedule_guard(PDO $p, array $m, array $input): array
     ) {
         return ['ok' => false, 'message' => 'Selecciona una fecha y una hora válidas.'];
     }
-    $guard = ygo_validate_match_schedule(
+    $guard = \StationX\Yugioh\Infrastructure\Composition\MatchScheduleValidationModule::schedule(
         $p,
-        (int) $m['id'],
-        $date,
-        $time,
-        trim((string) ($input['venue'] ?? '')),
-    );
+    )->execute((int) $m['id'], $date, $time, trim((string) ($input['venue'] ?? '')), [], [], true);
     if (!$guard['ok']) {
         return $guard;
     }
@@ -363,7 +359,9 @@ function ygo_match_editor_save(PDO $p, int $id, array $input): array
                 ygo_match_editor_require_open($p, $m, true);
                 ygo_admission_assert_result_editable($p, $id);
                 ygo_workflow_assert_result_editable($p, $id);
-                $dateGuard = ygo_validate_match_result_date($p, $id);
+                $dateGuard = \StationX\Yugioh\Infrastructure\Composition\MatchScheduleValidationModule::result(
+                    $p,
+                )->execute($id, true);
                 if (!$dateGuard['ok']) {
                     throw new InvalidArgumentException(
                         $dateGuard['message'] ?? 'La fecha no permite editar resultados.',

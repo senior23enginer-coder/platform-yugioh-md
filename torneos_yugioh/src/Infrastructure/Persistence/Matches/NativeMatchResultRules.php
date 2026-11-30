@@ -22,7 +22,9 @@ final readonly class NativeMatchResultRules implements MatchResultRules
 
     public function validateDate(int $matchId): array
     {
-        return \ygo_validate_match_result_date($this->pdo, $matchId);
+        return \StationX\Yugioh\Infrastructure\Composition\MatchScheduleValidationModule::result(
+            $this->pdo,
+        )->execute($matchId, true);
     }
 
     public function assertEditable(int $matchId): void

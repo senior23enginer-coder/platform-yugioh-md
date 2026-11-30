@@ -36,13 +36,7 @@
         String(match.estado || match.status || "").toUpperCase(),
       )
     ) {
-      const canCapture =
-        Boolean(match.scheduled_on) &&
-        (match.scheduled_on < serverToday
-          ? enabled("allow_overdue_results")
-          : match.scheduled_on > serverToday
-            ? enabled("allow_early_results")
-            : true);
+      const canCapture = Boolean(match.scheduled_on);
       return {
         key: "in_progress",
         label: "En curso",
@@ -63,7 +57,7 @@
         key: "overdue",
         label: "Vencido",
         className: "danger",
-        canCapture: enabled("allow_overdue_results"),
+        canCapture: true,
       };
     }
     if (match.scheduled_on === serverToday) {
@@ -71,9 +65,11 @@
     }
     return {
       key: "future",
-      label: enabled("allow_early_results") ? "Adelantable" : "Fecha futura",
-      className: enabled("allow_early_results") ? "warn" : "blocked",
-      canCapture: enabled("allow_early_results"),
+      label: enabled("allow_early_results")
+        ? "Adelantable"
+        : "Fecha futura · inicio manual permitido",
+      className: "warn",
+      canCapture: true,
     };
   }
 
