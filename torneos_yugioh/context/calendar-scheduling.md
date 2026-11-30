@@ -42,3 +42,10 @@ diaria; conserva fecha válida, horarios, sede, disponibilidad y conflictos del
 mismo deck. Un duelo finalizado sigue protegido. El adaptador manual pasa una
 excepción explícita al validador; los generadores y validadores automáticos
 mantienen el límite configurado. No se desactivan restricciones globales.
+
+
+## Persistencia de la consola de duelo
+
+La tirada confirmada, la elección primero/segundo, el inicio y cada cierre de turno generan una instantánea inmediata en una cola FIFO. El endpoint nativo `duel_session` confirma cada transacción en `sx_ygo_live_duel_state`; el navegador muestra guardado únicamente tras esa respuesta. Las consultas periódicas no sustituyen cambios locales pendientes y cerrar el modal no cancela la cola.
+
+Los cambios de LP también generan instantáneas. Al aceptar el cierre por cero LP, el formulario espera que la cola termine y registra el resultado mediante el guardado nativo transaccional. Si falla la conexión se conservan los envíos en memoria para reintentar al reconectar; salir de la página con acciones pendientes muestra un aviso. Un conflicto de revisión exige recargar y revisar el estado remoto, sin sobrescribirlo silenciosamente. No se promete persistencia SQL mientras no haya respuesta del servidor.

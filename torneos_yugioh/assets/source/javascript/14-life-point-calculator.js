@@ -141,6 +141,7 @@
     if (stillWinner !== winner) return;
     runtime.baseElapsed = duelTimerElapsed(runtime); runtime.running = false; runtime.startedAt = null;
     duelTimerState.set(duel, runtime); persistDuelTimer(duel);
+    scheduleJudgeLiveSync();
     control.value = winner;
     resultCaptureModalNode.querySelector(`[data-result-capture-method="${duel}"]`).value = 'life_points';
     setResultSaveState('pending'); syncResultCaptureSummary(); closeResultLpCalculator();
@@ -173,7 +174,6 @@
 
   if (resultCaptureModalNode) {
     resultCaptureModalNode.querySelector('[data-modify-captured-match]')?.addEventListener('click', () => {
-      window.clearTimeout(liveDuelSyncTimer);
       window.dispatchEvent(new CustomEvent('dml:modify-match', {detail:{matchId:activeResultCaptureMatchId,mode:'full',parentId:'resultCaptureModal',draft:{duels:captureDuelDetails(),values:Array.from({length:5},(_,i)=>resultCaptureModalNode.querySelector(`[data-result-capture-duel="${i+1}"]`)?.value||''),notes:resultCaptureModalNode.querySelector('[data-result-capture-notes]')?.value||''}}}));
     });
     window.addEventListener('dml:resume-result', () => {
@@ -205,7 +205,6 @@
         historySheet.setAttribute('aria-hidden', 'true');
       }
       window.clearInterval(liveDuelPollTimer);
-      window.clearTimeout(liveDuelSyncTimer);
       liveDuelPollTimer = null;
       localStorage.removeItem('dml_result_capture_match_id');
       localStorage.removeItem('dml_result_capture_route');
@@ -471,7 +470,30 @@
     });
     duelTimerConfirmNode?.querySelectorAll('[data-bs-dismiss="modal"]').forEach((button) => button.addEventListener('click', closeDuelTimerConfirm));
     const form = resultCaptureModalNode.querySelector('[data-result-capture-form]');
+    let submittingPersistedResult = false;
+    let waitingForDuelPersistence = false;
     if (form) form.addEventListener('submit', (event) => {
+      if (navigator.onLine && !submittingPersistedResult) {
+        event.preventDefault();
+        if (waitingForDuelPersistence) return;
+        waitingForDuelPersistence = true;
+        const submitter = event.submitter;
+        void (async () => {
+          setResultSaveState('saving');
+          const saved = await flushJudgeLiveSync();
+          waitingForDuelPersistence = false;
+          if (!saved) {
+            setResultSaveState('pending');
+            window.alert('No se registró el resultado: hay acciones pendientes de guardar. Revisa la conexión o el aviso de sincronización.');
+            return;
+          }
+          submittingPersistedResult = true;
+          try { form.requestSubmit(submitter || undefined); }
+          finally { submittingPersistedResult = false; }
+        })();
+        return;
+      }
+
       const invalidSurrender = Array.from({ length: 5 }, (_, index) => index + 1).some((duel) => !validateSurrenderTurn(duel, false));
       if (invalidSurrender) {
         event.preventDefault();

@@ -331,3 +331,67 @@ for (let size = 0; size <= 40; size++) {
   assert.equal(JSON.stringify(auditBracket.worldGroups(pool)),JSON.stringify(Array.from({length:6},(_,i)=>pool.slice(i*4,i*4+4))));
 }
 console.log('Audit and bracket policies: legacy filter and projection parity verified.');
+
+// Exercise the actual capture adapter with delayed and failed HTTP responses.
+(async function verifyDuelCheckpoints() {
+  const liveSource = fs.readFileSync(path.join(__dirname, '../assets/source/javascript/10-live-duel-state.js'), 'utf8');
+  const checkpointCode = liveSource.slice(liveSource.indexOf('  // Immutable checkpoints'));
+  function deferred() { let resolve; const promise = new Promise(r => { resolve = r; }); return {promise, resolve}; }
+  const requests = [], applied = [], statuses = [], listeners = {};
+  const read = deferred(), write = deferred();
+  let currentPayload = {duel_number:1, turn_count:0, lp_a:8000};
+  let failNext = false, conflictNext = false;
+  const context = {
+    activeResultCaptureMatchId:'42', applyingLiveDuelState:false, liveDuelRevision:0,
+    fetch() {}, FormData: class {},
+    judgeLiveDuelPayload: () => currentPayload,
+    applyLiveDuelState: state => applied.push(state),
+    setLiveDuelStatus: (...args) => statuses.push(args),
+    window: { addEventListener: (name, handler) => { listeners[name] = handler; }, StationXBrowserTransport: {
+      async liveDuel(options) {
+        requests.push(options);
+        if (!options.operation) { await read.promise; return {response:{ok:true},data:{ok:true,revision:3,state:{turn_count:0}}}; }
+        if (failNext) { failNext=false; throw new Error('offline'); }
+        if (conflictNext) return {response:{ok:false,status:409},data:{state:{turn_count:99},revision:99}};
+        if (requests.filter(r=>r.operation).length === 1) await write.promise;
+        return {response:{ok:true},data:{ok:true,revision:options.revision+1,state:options.payload}};
+      }
+    }}
+  };
+  vm.createContext(context);
+  vm.runInContext(checkpointCode + '\nthis.api={syncJudgeLiveDuel,scheduleJudgeLiveSync,flushJudgeLiveSync};', context);
+  const api = context.api;
+  assert.equal(await api.flushJudgeLiveSync(), true, 'Empty drain must not leave a permanently busy writer');
+  const polling = api.syncJudgeLiveDuel();
+  const saving = api.scheduleJudgeLiveSync();
+  currentPayload.turn_count=1;
+  api.scheduleJudgeLiveSync();
+  read.resolve(); await polling;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(applied.length,0,'Delayed poll cannot overwrite a local action');
+  assert.equal(requests.filter(r=>r.operation).length,1,'Writes must be serialized');
+  assert.equal(requests[1].payload.turn_count,0,'Checkpoint is immutable');
+  assert.equal(requests[1].revision,3,'First write uses the completed read revision');
+  context.activeResultCaptureMatchId='other'; // Closing/changing the dialog must not cancel the captured match.
+  write.resolve(); assert.equal(await saving,true);
+  assert.deepEqual(requests.filter(r=>r.operation).map(r=>[r.matchId,r.payload.turn_count,r.revision]),[['42',0,3],['42',1,4]]);
+  assert.equal(applied.length,0,'Old match responses cannot alter the new dialog');
+  context.activeResultCaptureMatchId='42';
+  currentPayload={duel_number:1,turn_count:2,lp_a:0}; failNext=true;
+  assert.equal(await api.scheduleJudgeLiveSync(),false);
+  const unload={preventDefault(){this.prevented=true;}}; listeners.beforeunload(unload);
+  assert.equal(unload.prevented,true,'Unsaved actions warn before leaving');
+  assert.equal(await api.flushJudgeLiveSync(),true,'Failed checkpoint remains available for retry');
+  assert.equal(applied.at(-1).lp_a,0,'Zero LP is persisted before final result submission');
+  conflictNext=true; currentPayload.turn_count=3;
+  assert.equal(await api.scheduleJudgeLiveSync(),false);
+  assert.notEqual(applied.at(-1).turn_count,99,'Conflict cannot silently replace pending local work');
+  const count=requests.length;
+  assert.equal(await api.flushJudgeLiveSync(),false);
+  assert.equal(requests.length,count,'Conflict requires review rather than overwriting another judge');
+  const lpSource=fs.readFileSync(path.join(__dirname,'../assets/source/javascript/14-life-point-calculator.js'),'utf8');
+  assert(lpSource.includes('const saved = await flushJudgeLiveSync();'));
+  assert(lpSource.includes('if (!saved)'));
+  assert(!lpSource.includes('clearTimeout(liveDuelSyncTimer)'));
+  console.log('Duel checkpoints: ordered writes, poll race, modal switch, retry, conflict and zero LP verified.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

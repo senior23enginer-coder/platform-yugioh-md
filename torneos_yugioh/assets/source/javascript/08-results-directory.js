@@ -61,8 +61,6 @@
   let resultStandardState = { display: '0', accumulator: null, operator: '', replace: true };
   let liveDuelRevision = 0;
   let liveDuelPollTimer = null;
-  let liveDuelSyncTimer = null;
-  let liveDuelBusy = false;
   let applyingLiveDuelState = false;
 
   function setResultSaveState(state) {

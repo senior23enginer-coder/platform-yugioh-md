@@ -300,7 +300,6 @@
     if (!match) return;
     closeResultDuelRead();
     if(window.StationXTeams?.isTeamMatch(match)){window.StationXTeams.openResult(match);return;}
-    window.clearTimeout(liveDuelSyncTimer);
     duelTimerState.clear();
     liveDuelRevision = 0;
     activeResultCaptureMatchId = String(match.id || '');

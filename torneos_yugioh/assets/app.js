@@ -3498,8 +3498,6 @@
   let resultStandardState = { display: '0', accumulator: null, operator: '', replace: true };
   let liveDuelRevision = 0;
   let liveDuelPollTimer = null;
-  let liveDuelSyncTimer = null;
-  let liveDuelBusy = false;
   let applyingLiveDuelState = false;
 
   function setResultSaveState(state) {
@@ -4171,57 +4169,104 @@
     }
   }
 
-  async function requestLiveDuel(operation = '', payload = {}) {
-    if (!activeResultCaptureMatchId) return null;
-    const requestedMatchId = String(activeResultCaptureMatchId);
+  // Immutable checkpoints survive modal closure and are acknowledged in action order.
+  const liveDuelCheckpoints = [];
+  const liveDuelRevisions = new Map();
+  let liveDuelWritePromise = null;
+  let liveDuelReadPromise = null;
+  let liveDuelEditGeneration = 0;
+  let liveDuelConflict = false;
+
+  async function requestLiveDuel(operation = '', payload = {}, matchId = activeResultCaptureMatchId) {
+    if (!matchId) return null;
+    const requestedMatchId = String(matchId);
+    const revision = liveDuelRevisions.get(requestedMatchId) || 0;
     const { response, data } = await window.StationXBrowserTransport.liveDuel({
       fetchResponse: fetch,
       createFormData: () => new FormData(),
-      getUrl: liveDuelUrl,
-      matchId: activeResultCaptureMatchId,
-      revision: liveDuelRevision,
+      getUrl: () => `./?api=duel_session&match_id=${encodeURIComponent(requestedMatchId)}`,
+      matchId: requestedMatchId,
+      revision,
       operation,
       payload
     });
-    if (String(activeResultCaptureMatchId) !== requestedMatchId) return null;
-    if (response.status === 409 && data.state) {
-      liveDuelRevision = Number(data.revision || liveDuelRevision);
-      applyLiveDuelState(data.state);
-      return data;
+    if (response.status === 409) {
+      // Never replace an unsaved action with the conflicting server snapshot.
+      liveDuelConflict = true;
+      throw new Error('El duelo cambió en otra pantalla. Recarga para revisar el estado guardado.');
     }
-    if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudo sincronizar el duelo.');
-    liveDuelRevision = Number(data.revision || liveDuelRevision);
+    if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudo guardar el duelo.');
+    const savedRevision = Math.max(revision, Number(data.revision || 0));
+    liveDuelRevisions.set(requestedMatchId, savedRevision);
+    if (String(activeResultCaptureMatchId) === requestedMatchId) liveDuelRevision = savedRevision;
     return data;
   }
 
-  async function syncJudgeLiveDuel(force = false) {
-    if (!activeResultCaptureMatchId || applyingLiveDuelState) return;
-    if (liveDuelBusy) {
-      if (force) window.setTimeout(() => syncJudgeLiveDuel(true), 260);
-      return;
-    }
-    liveDuelBusy = true;
-    try {
-      if (force) {
-        const saved = await requestLiveDuel('sync', judgeLiveDuelPayload());
-        if (saved?.state) applyLiveDuelState(saved.state);
-      } else {
-        const current = await requestLiveDuel();
-        if (current?.state) applyLiveDuelState(current.state);
+  function flushJudgeLiveSync() {
+    if (liveDuelWritePromise) return liveDuelWritePromise;
+    if (liveDuelConflict) return Promise.resolve(false);
+    if (!liveDuelCheckpoints.length) return Promise.resolve(true);
+    liveDuelWritePromise = (async () => {
+      try {
+        // A read already in flight must finish before selecting a write revision.
+        if (liveDuelReadPromise) await liveDuelReadPromise;
+        while (liveDuelCheckpoints.length) {
+          const checkpoint = liveDuelCheckpoints[0];
+          const saved = await requestLiveDuel('sync', checkpoint.payload, checkpoint.matchId);
+          liveDuelCheckpoints.shift();
+          if (String(activeResultCaptureMatchId) === checkpoint.matchId && !liveDuelCheckpoints.length) {
+            if (saved?.state) applyLiveDuelState(saved.state);
+            setLiveDuelStatus(`Guardado en base de datos · v${saved.revision}`, 'online');
+          }
+        }
+        return true;
+      } catch (error) {
+        setLiveDuelStatus(`Pendiente de guardar: ${error.message}`, 'error');
+        return false;
+      } finally {
+        liveDuelWritePromise = null;
       }
-      setLiveDuelStatus(`Sincronizado · v${liveDuelRevision}`, 'online');
-    } catch (error) {
-      setLiveDuelStatus('Sin conexión con las pantallas', 'error');
-    } finally {
-      liveDuelBusy = false;
-    }
+    })();
+    return liveDuelWritePromise;
+  }
+
+  async function syncJudgeLiveDuel(force = false) {
+    if (force) return scheduleJudgeLiveSync();
+    if (liveDuelCheckpoints.length) return flushJudgeLiveSync();
+    if (!activeResultCaptureMatchId || applyingLiveDuelState || liveDuelReadPromise || liveDuelWritePromise || liveDuelConflict) return;
+    const matchId = String(activeResultCaptureMatchId);
+    const generation = liveDuelEditGeneration;
+    liveDuelReadPromise = (async () => {
+      try {
+        const current = await requestLiveDuel('', {}, matchId);
+        // A delayed poll cannot roll back a newly clicked turn, dice or LP action.
+        if (matchId !== String(activeResultCaptureMatchId) || generation !== liveDuelEditGeneration) return;
+        if (current?.state) applyLiveDuelState(current.state);
+        setLiveDuelStatus(`Sincronizado · v${liveDuelRevision}`, 'online');
+      } catch (error) {
+        setLiveDuelStatus(error.message, 'error');
+      }
+    })();
+    try { await liveDuelReadPromise; } finally { liveDuelReadPromise = null; }
   }
 
   function scheduleJudgeLiveSync() {
-    if (applyingLiveDuelState || !activeResultCaptureMatchId) return;
-    window.clearTimeout(liveDuelSyncTimer);
-    liveDuelSyncTimer = window.setTimeout(() => syncJudgeLiveDuel(true), 180);
+    if (applyingLiveDuelState || !activeResultCaptureMatchId) return Promise.resolve(false);
+    liveDuelEditGeneration++;
+    liveDuelCheckpoints.push({
+      matchId: String(activeResultCaptureMatchId),
+      payload: JSON.parse(JSON.stringify(judgeLiveDuelPayload()))
+    });
+    setLiveDuelStatus('Guardando en base de datos…', 'saving');
+    return flushJudgeLiveSync();
   }
+
+  window.addEventListener('online', () => { if (liveDuelCheckpoints.length) void flushJudgeLiveSync(); });
+  window.addEventListener('beforeunload', (event) => {
+    if (!liveDuelCheckpoints.length) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
   function duelTimerStorageKey(duel) {
     return window.StationXDuelTimerPolicy.storageKey(activeResultCaptureMatchId, duel);
   }
@@ -4716,7 +4761,6 @@
     if (!match) return;
     closeResultDuelRead();
     if(window.StationXTeams?.isTeamMatch(match)){window.StationXTeams.openResult(match);return;}
-    window.clearTimeout(liveDuelSyncTimer);
     duelTimerState.clear();
     liveDuelRevision = 0;
     activeResultCaptureMatchId = String(match.id || '');
@@ -5261,6 +5305,7 @@
     if (stillWinner !== winner) return;
     runtime.baseElapsed = duelTimerElapsed(runtime); runtime.running = false; runtime.startedAt = null;
     duelTimerState.set(duel, runtime); persistDuelTimer(duel);
+    scheduleJudgeLiveSync();
     control.value = winner;
     resultCaptureModalNode.querySelector(`[data-result-capture-method="${duel}"]`).value = 'life_points';
     setResultSaveState('pending'); syncResultCaptureSummary(); closeResultLpCalculator();
@@ -5293,7 +5338,6 @@
 
   if (resultCaptureModalNode) {
     resultCaptureModalNode.querySelector('[data-modify-captured-match]')?.addEventListener('click', () => {
-      window.clearTimeout(liveDuelSyncTimer);
       window.dispatchEvent(new CustomEvent('dml:modify-match', {detail:{matchId:activeResultCaptureMatchId,mode:'full',parentId:'resultCaptureModal',draft:{duels:captureDuelDetails(),values:Array.from({length:5},(_,i)=>resultCaptureModalNode.querySelector(`[data-result-capture-duel="${i+1}"]`)?.value||''),notes:resultCaptureModalNode.querySelector('[data-result-capture-notes]')?.value||''}}}));
     });
     window.addEventListener('dml:resume-result', () => {
@@ -5325,7 +5369,6 @@
         historySheet.setAttribute('aria-hidden', 'true');
       }
       window.clearInterval(liveDuelPollTimer);
-      window.clearTimeout(liveDuelSyncTimer);
       liveDuelPollTimer = null;
       localStorage.removeItem('dml_result_capture_match_id');
       localStorage.removeItem('dml_result_capture_route');
@@ -5591,7 +5634,30 @@
     });
     duelTimerConfirmNode?.querySelectorAll('[data-bs-dismiss="modal"]').forEach((button) => button.addEventListener('click', closeDuelTimerConfirm));
     const form = resultCaptureModalNode.querySelector('[data-result-capture-form]');
+    let submittingPersistedResult = false;
+    let waitingForDuelPersistence = false;
     if (form) form.addEventListener('submit', (event) => {
+      if (navigator.onLine && !submittingPersistedResult) {
+        event.preventDefault();
+        if (waitingForDuelPersistence) return;
+        waitingForDuelPersistence = true;
+        const submitter = event.submitter;
+        void (async () => {
+          setResultSaveState('saving');
+          const saved = await flushJudgeLiveSync();
+          waitingForDuelPersistence = false;
+          if (!saved) {
+            setResultSaveState('pending');
+            window.alert('No se registró el resultado: hay acciones pendientes de guardar. Revisa la conexión o el aviso de sincronización.');
+            return;
+          }
+          submittingPersistedResult = true;
+          try { form.requestSubmit(submitter || undefined); }
+          finally { submittingPersistedResult = false; }
+        })();
+        return;
+      }
+
       const invalidSurrender = Array.from({ length: 5 }, (_, index) => index + 1).some((duel) => !validateSurrenderTurn(duel, false));
       if (invalidSurrender) {
         event.preventDefault();
