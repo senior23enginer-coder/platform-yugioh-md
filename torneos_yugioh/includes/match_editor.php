@@ -134,7 +134,7 @@ function ygo_match_editor_verified_start(PDO $p, int $id, int $duel, string $sta
 }
 
 /** Explicit corrections replace the effective turn state; the original evidence is retained in the audit payload. */
-function ygo_match_editor_details(array $rows, array $before): array
+function ygo_match_editor_details(array $rows, array $before, bool $reportedResult = false): array
 {
     if (!array_is_list($rows) || count($rows) !== 5) {
         throw new InvalidArgumentException('La edición debe incluir D1 a D5, sin duplicados.');
@@ -156,8 +156,16 @@ function ygo_match_editor_details(array $rows, array $before): array
         }
         $values[] = $winner;
         $d = array_replace($stored[$n] ?? [], ['duel' => $n, 'winner' => $winner]);
+        // An explicit retrospective report records outcomes without inventing telemetry.
+        $reported = $reportedResult && in_array($winner, ['A', 'B', 'E'], true);
+        if ($reported) {
+            $d['result_origin'] = 'operator_report';
+        }
         foreach (['lp_a', 'lp_b'] as $key) {
-            $d[$key] = ygo_match_editor_int($row[$key] ?? 8000, 0, 99999, 'LP de D' . $n);
+            $d[$key] =
+                $reported && array_key_exists($key, $row) && $row[$key] === null
+                    ? null
+                    : ygo_match_editor_int($row[$key] ?? 8000, 0, 99999, 'LP de D' . $n);
         }
         $number = ygo_match_editor_int(
             $row['current_turn'] ?? 1,
@@ -171,7 +179,7 @@ function ygo_match_editor_details(array $rows, array $before): array
         if (!in_array($start, ['', 'A', 'B'], true) || !in_array($active, ['', 'A', 'B'], true)) {
             throw new InvalidArgumentException('Jugador de turno inválido.');
         }
-        if ($winner !== '' && $start === '') {
+        if ($winner !== '' && $start === '' && !$reported) {
             throw new InvalidArgumentException('Indica quién empezó D' . $n . '.');
         }
         $expected =
@@ -262,7 +270,11 @@ function ygo_match_editor_plan(
     bool $checkWinner = true,
 ): array {
     ygo_match_editor_int($input['active_duel'] ?? 1, 1, 5, 'Duelo a modificar');
-    $prepared = ygo_match_editor_details($input['duels'] ?? [], $before);
+    $prepared = ygo_match_editor_details(
+        $input['duels'] ?? [],
+        $before,
+        ($input['reported_result'] ?? false) === true,
+    );
     $details = $prepared['details'];
     $values = $prepared['values'];
     $evaluation = ygo_apply_event_model_to_result(

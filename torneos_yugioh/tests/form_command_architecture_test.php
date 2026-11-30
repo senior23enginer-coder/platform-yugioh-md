@@ -221,4 +221,39 @@ fclose($pipes[0]);
 if (proc_close($process) !== 0) {
     throw new RuntimeException('Native command comparison failed');
 }
+// Retrospective outcomes must not manufacture start choices or winning LP.
+require_once dirname(__DIR__) . '/includes/turns.php';
+require_once dirname(__DIR__) . '/includes/match_editor.php';
+$reportedRows = [];
+foreach (['A', 'B', 'A', 'B', 'A'] as $i => $winner) {
+    $reportedRows[] = [
+        'duel' => $i + 1,
+        'winner' => $winner,
+        'lp_a' => $winner === 'A' ? null : 0,
+        'lp_b' => $winner === 'B' ? null : 0,
+        'defeat_method' => 'life_points',
+    ];
+}
+$report = ygo_match_editor_details($reportedRows, ['result' => []], true);
+formCheck($report['values'] === ['A', 'B', 'A', 'B', 'A'], 'Reported sequence changed');
+foreach ($report['details'] as $row) {
+    formCheck($row['starts_player'] === '', 'Invented starter');
+    formCheck($row[$row['winner'] === 'A' ? 'lp_a' : 'lp_b'] === null, 'Invented winning LP');
+    formCheck($row['result_origin'] === 'operator_report', 'Report provenance missing');
+}
+try {
+    ygo_match_editor_details($reportedRows, ['result' => []]);
+    throw new RuntimeException('Normal live editor must still require a starter');
+} catch (InvalidArgumentException $expected) {
+    $count++;
+}
+$invalidReport = $reportedRows;
+$invalidReport[0]['lp_b'] = 500;
+try {
+    ygo_match_editor_details($invalidReport, ['result' => []], true);
+    throw new RuntimeException('A reported LP defeat still requires loser LP zero');
+} catch (InvalidArgumentException $expected) {
+    $count++;
+}
+
 echo "PASS $count checks: exact command routing, guard phases, nested context and native action evidence.\n";
