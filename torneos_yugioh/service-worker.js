@@ -1,5 +1,7 @@
-const CACHE_NAME = 'yugioh-md-match-v228';
+const CACHE_NAME = 'yugioh-md-match-v229';
 const APP_SHELL = [
+  './assets/modules/matches/lp-history.js?v=20261212-lp-history-1',
+  './assets/modules/matches/lp-history.css?v=20261212-lp-history-1',
   './assets/modules/matches/turn-confirmation.js?v=20261212-turn-confirm-1',
   './assets/modules/matches/turn-confirmation.css?v=20261212-turn-confirm-1',
   './assets/modules/startup/resources.js?v=20261125-startup-1',
@@ -121,7 +123,7 @@ const APP_SHELL = [
   './assets/storage-maintenance.js?v=20261028-cleanup-113',
   './assets/news.css?v=20261028-news-116',
   './assets/news.js?v=20261028-news-115',
-  './assets/app.js?v=20261212-turn-confirm-1',
+  './assets/app.js?v=20261212-lp-history-1',
   './assets/seasons.js?v=20261016-season-editor-4',
   './manifest.webmanifest'
 ];

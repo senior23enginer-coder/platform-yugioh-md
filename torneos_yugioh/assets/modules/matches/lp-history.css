@@ -1,0 +1,68 @@
+.result-lp-history-dialog {
+  box-sizing: border-box;
+  width: min(60rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 1.5rem;
+  border: 1px solid #315677;
+  border-radius: 1rem;
+  background: #091b2d;
+  color: #e9f1ff;
+  box-shadow: 0 1.5rem 5rem #0009;
+}
+.result-lp-history-dialog::backdrop {
+  background: #000a;
+}
+.result-lp-history-dialog > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 1rem;
+}
+.result-lp-history-dialog h2 {
+  font-size: 1.4rem;
+  margin: 0;
+}
+.result-lp-history-dialog h3 {
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.result-lp-history-dialog button {
+  min-height: 44px;
+}
+.result-lp-history-dialog button:focus-visible {
+  outline: 3px solid #ffda63;
+  outline-offset: 3px;
+}
+.result-lp-history-players {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.result-lp-history-players > section {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #315677;
+  border-radius: 0.75rem;
+}
+.result-lp-history-players ol {
+  padding-left: 1.4rem;
+  margin-bottom: 0;
+}
+.result-lp-history-players li {
+  padding: 0.75rem 0.25rem;
+  border-top: 1px solid #315677;
+  overflow-wrap: anywhere;
+}
+.result-lp-history-players li span {
+  display: block;
+  margin-top: 0.35rem;
+}
+@media (max-width: 640px) {
+  .result-lp-history-players {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .result-lp-history-dialog {
+    padding: 1rem;
+  }
+}
