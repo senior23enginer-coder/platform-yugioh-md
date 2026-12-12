@@ -131,3 +131,8 @@ Mundos (`deck-attributes`) separa el transporte HTTP en `api.js` con `fetch`, co
 Descarga en paralelo y ejecuta dependencias en orden con carga compartida, estado
 visible y reintento. No monta tableros ni interpreta efectos. Contrato y límites
 en `context/startup-performance.md`; regresión en `tests/startup_resources_test.cjs`.
+
+
+## `matches/turn-confirmation`
+
+Diálogo accesible para confirmar el cambio de turno en la consola del juez. Ofrece Cancelar/Escape y «Terminar turno»; solo devuelve la decisión. El adaptador de resultados conserva la validación del estado y la persistencia. Pruebas de navegador en `tests/navigation_history_test.cjs`, con HTTP aislado.

@@ -5053,7 +5053,7 @@
     loadMatchOptions();
   });
   duelSelects.forEach((select) => select.addEventListener('change', renderResult));
-  resultCaptureModalNode?.addEventListener('click', (event) => {
+  resultCaptureModalNode?.addEventListener('click', async (event) => {
     const reroll = event.target.closest('[data-result-duel-reroll]');
     if (reroll) {
       event.preventDefault();
@@ -5091,10 +5091,25 @@
     if (endTurn) {
       event.preventDefault();
       const duel = Number(endTurn.dataset.resultTurnEnd || 0);
-      const state = duelTimerState.get(duel);
+      let state = duelTimerState.get(duel);
       const turnChoice = parseJsonValue(resultCaptureModalNode.querySelector(`[data-result-duel-turn-choice="${duel}"]`)?.value || '', {});
       const recoveredStarts = inferStartsPlayer(turnChoice.starts, state?.turnHistory);
       if (!state?.duelStarted || !recoveredStarts) return;
+      const matchId = String(activeResultCaptureMatchId);
+      const turnInputBefore = resultCaptureModalNode.querySelector(`[data-result-capture-turns="${duel}"]`);
+      const completedBefore = Math.max(Number(turnInputBefore?.value || 0), Number(state.turnBaseline || 0) + (state.turnHistory || []).length);
+      const activeSide = completedBefore % 2 === 0 ? recoveredStarts : oppositePlayer(recoveredStarts);
+      const nextSide = oppositePlayer(activeSide);
+      const match = selectedCaptureMatch();
+      const nextName = matchSideLabel(match, nextSide.toLowerCase());
+      const accepted = await window.StationXTurnConfirmation?.confirm({ text: `Al terminar este turno comenzará el turno ${completedBefore + 2} de ${nextName}.` });
+      if (!accepted || matchId !== String(activeResultCaptureMatchId) || duel !== currentLiveDuelNumber()) return;
+      if (resultCaptureModalNode.querySelector(`[data-result-capture-duel="${duel}"]`)?.value) return;
+      const latestState = duelTimerState.get(duel);
+      const latestCompleted = Math.max(Number(turnInputBefore?.value || 0), Number(latestState?.turnBaseline || 0) + (latestState?.turnHistory || []).length);
+      if (!latestState?.duelStarted || latestCompleted !== completedBefore || inferStartsPlayer(parseJsonValue(resultCaptureModalNode.querySelector(`[data-result-duel-turn-choice="${duel}"]`)?.value || '', {}).starts, latestState.turnHistory) !== recoveredStarts) return;
+
+      state = latestState;
       if (!turnChoice.starts) {
         turnChoice.starts = recoveredStarts;
         turnChoice.reason = turnChoice.reason || 'turn_history';
