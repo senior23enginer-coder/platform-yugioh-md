@@ -64,3 +64,10 @@ La tirada se encola al pulsar el botón, antes de terminar su animación. Su gan
 ### Confirmación de fin de turno
 
 «Terminar turno» abre el diálogo «Pasar al siguiente turno», que identifica el turno y el participante que siguen. Cancelar, pulsar Escape o cerrar la consola no modifica ni guarda el turno. Confirmar con «Terminar turno» vuelve a comprobar partida, duelo y turno actuales antes de añadir una única entrada y persistirla mediante la cola existente. Si otra pantalla avanzó el turno mientras se confirmaba, la confirmación antigua se descarta.
+
+
+## Activación del evento
+
+La ficha permite Activar/Desactivar con `set_competition_enabled`. `sx_ygo_competitions.execution_enabled` es independiente de `active` (archivo) y `status` (fase competitiva), con valor inicial 1. La actualización se limita al evento de la temporada actual, compara el valor esperado, bloquea su fila y registra antes/después en la auditoría dentro de una transacción.
+
+Los eventos desactivados permanecen consultables y reactivables, con sus resultados, fases, participantes y fechas intactos. No aparecen en calendarios, alertas ni agenda diaria. El servidor rechaza captura normal, edición manual de resultados, estados de duelo en vivo, resultados por equipos y acciones Free-for-All; este bloqueo no depende de la guardia de fechas. Una consola abierta pasa a solo lectura al recibir ese bloqueo. Reactivar restaura su disponibilidad y conserva los demás requisitos de temporada/admisión/dependencias.

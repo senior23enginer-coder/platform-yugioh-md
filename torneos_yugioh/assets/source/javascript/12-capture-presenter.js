@@ -7,6 +7,7 @@
   function syncResultCaptureSummary() {
     if (!resultCaptureModalNode) return;
     const match = selectedCaptureMatch();
+    const eventExecutable = match?.competition_can_execute !== false;
     window.StationXParticipants?.set(resultCaptureModalNode, match);
     const details = captureDuelDetails();
     const values = details.map((item) => item.winner);
@@ -65,7 +66,7 @@
       const isPersistedDuel = index < persistedDuelCount;
       const isAfterClose = closingIndex >= 0 && index > closingIndex;
       const isNext = index === persistedDuelCount && !isAfterClose && !persistedFinalized;
-      const canPrepareDuel = isNext;
+      const canPrepareDuel = isNext && eventExecutable;
       const winnerLabel = detail.winner === 'A' ? 'Victoria de A' : detail.winner === 'B' ? 'Victoria de B' : detail.winner === 'E' ? 'Empate' : 'Pendiente de registrar';
       const methodLabel = detail.defeat_method === 'life_points' ? 'Derrota por LP' : detail.defeat_method === 'surrender' ? 'Rendicion' : '';
       const previousWinner = n > 1 ? details[n - 2]?.winner || '' : '';
@@ -244,7 +245,7 @@
     });
     const rollButton = resultCaptureModalNode.querySelector('[data-result-roll-dice]');
     if (rollButton) {
-      rollButton.disabled = persistedFinalized || matchClosed || openingTurnResolved;
+      rollButton.disabled = !eventExecutable || persistedFinalized || matchClosed || openingTurnResolved;
       rollButton.title = openingTurnResolved
         ? 'La tirada inicial ya esta registrada con eleccion de turno.'
         : (persistedFinalized || matchClosed ? 'El match ya esta cerrado.' : '');
@@ -287,7 +288,7 @@
     }
     const saveButton = resultCaptureModalNode.querySelector('[data-result-capture-save]');
     if (saveButton) {
-      saveButton.disabled = persistedFinalized || result.validation !== 'OK';
+      saveButton.disabled = !eventExecutable || persistedFinalized || result.validation !== 'OK';
       saveButton.innerHTML = persistedFinalized
         ? '<i class="bi bi-lock-fill"></i> Resultado cerrado'
         : '<i class="bi bi-database-check"></i> Guardar cambios';

@@ -232,6 +232,14 @@ for(const scope of [{type:'deck',id:10,label:'Deck A'},{type:'team',id:100,label
 }
 assert.deepEqual(calendarProjection.filteredCalendarEvents({calendarEvents:projectedCalendar,type:'league',division:'',search:'deck',normalize:calendarNorm,calendarProfileScope:calendarContext.calendarProfileScope,calendarMatchBelongsToScope:scopedCalendar}),plainCalendar(calendarContext.originalFilter()));
 console.log('Calendar projection: original events, alerts, visibility, filters and scopes verified.');
+const disabledCalendarData=JSON.parse(JSON.stringify(calendarData));
+disabledCalendarData.competitions.forEach(c=>{c.execution_enabled=0;});
+const disabledCalendar=calendarProjection.calendarEvents(disabledCalendarData,{...calendarContext,activeCalendarCompetitions:()=>calendarProjection.activeCalendarCompetitions(disabledCalendarData,calendarNorm)});
+assert(disabledCalendar.every(e=>!e.competitionId),'Disabled event leaked a stored or fixture calendar row');
+assert.equal(calendarProjection.activeCalendarCompetitions(disabledCalendarData,calendarNorm).length,0);
+disabledCalendarData.competitions.forEach(c=>{c.execution_enabled=1;});
+assert.deepEqual(calendarProjection.calendarEvents(disabledCalendarData,{...calendarContext,activeCalendarCompetitions:()=>calendarProjection.activeCalendarCompetitions(disabledCalendarData,calendarNorm)}),projectedCalendar(),'Reactivating must restore the same calendar entries');
+
 
 const participantPolicy = require('../assets/source/javascript/shared/participant-policy.js');
 const participantOriginal = JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/browser-participant-policy-originals.json'),'utf8'));
@@ -389,6 +397,12 @@ console.log('Audit and bracket policies: legacy filter and projection parity ver
   const count=requests.length;
   assert.equal(await api.flushJudgeLiveSync(),false);
   assert.equal(requests.length,count,'Conflict requires review rather than overwriting another judge');
+  const blockedMatch={id:'42',competition_can_execute:true};
+  const blockedContext={...context,api:undefined,allMatchList:()=>[blockedMatch],closeResultLpCalculator(){},syncResultCaptureSummary(){},window:{addEventListener(){},StationXBrowserTransport:{async liveDuel(options){return {response:{ok:false,status:options.operation ? 422 : 409},data:{ok:false,read_only:!options.operation,message:'Evento desactivado'}};}}}};
+  vm.createContext(blockedContext);
+  vm.runInContext(checkpointCode+'\nthis.save=scheduleJudgeLiveSync;',blockedContext);
+  assert.equal(await blockedContext.save(),false);
+  assert.equal(blockedMatch.competition_can_execute,false,'A disabled response must lock an already-open capture');
   const lpSource=fs.readFileSync(path.join(__dirname,'../assets/source/javascript/14-life-point-calculator.js'),'utf8');
   assert(lpSource.includes('let saved = await flushJudgeLiveSync();'));
   assert(lpSource.includes('if (!saved)'));
@@ -406,6 +420,7 @@ async function verifyOpeningPersistence() {
   const lpSource = read('14-life-point-calculator.js');
   const timerSource = read('11-duel-timer.js');
   const dashboardSource = read('13-results-dashboard.js');
+  const planningSource = read('31-event-planning.js');
   function between(source, start, end) {
     const a = source.indexOf(start), b = source.indexOf(end, a);
     assert(a >= 0 && b > a, `Missing adapter boundary ${start}`);
@@ -414,6 +429,7 @@ async function verifyOpeningPersistence() {
   const runtime = `(() => {
     let activeResultCaptureMatchId = '9001', applyingLiveDuelState = false, liveDuelRevision = 0;
     const resultCaptureModalNode = document.querySelector('[data-result-capture-modal]');
+    window.testAvailability = competition => {const competitionConfigModal = document.querySelector('[data-availability-fixture]');${between(planningSource,'    const enabled = Number(competition.execution_enabled',"    activeCompetitionConfigId = String(competition.id || '');")}};
     const match = window.initialMatch;
     const resultLpState = {duel:1,start_a:8000,start_b:8000,history:[...Array.from({length:8},(_,i)=>({side:'a',operation:'subtract',before:8000-i*100,after:7900-i*100})),...Array.from({length:3},(_,i)=>({side:'B',operation:'add',before:8000+i*200,after:8200+i*200}))]};
     const allMatchList = () => [match];
@@ -448,6 +464,7 @@ async function verifyOpeningPersistence() {
     <input data-result-capture-lp-a="${n}" value="8000"><input data-result-capture-lp-b="${n}" value="8000">
     <input data-result-duel-turn-choice="${n}" type="hidden">
     <span data-result-duel-dice-a="${n}"></span><span data-result-duel-dice-b="${n}"></span>`).join('');
+  const availabilityMarkup = `<section data-availability-fixture><form data-original-configuration><input name=action value=configure_competition></form><input form=competitionAvailabilityForm name=action value=set_competition_enabled><input form=competitionAvailabilityForm name=competition_id data-competition-availability-id><input form=competitionAvailabilityForm name=expected_enabled data-competition-availability-expected><input form=competitionAvailabilityForm name=execution_enabled data-competition-availability-value><span data-competition-availability-label></span><button form=competitionAvailabilityForm data-competition-availability-toggle></button><form id=competitionAvailabilityForm></form></section>`;
   const markup = `<!doctype html><html><head><style>${fs.readFileSync(path.join(root,'assets/modules/matches/turn-confirmation.css'),'utf8')}${fs.readFileSync(path.join(root,'assets/modules/matches/lp-history.css'),'utf8')}</style></head><body><main data-result-capture-modal>
     <form data-result-capture-form method="POST" action="/">
     <input name="action" value="save_match_result" type="hidden"><input name="match_id" value="9001" type="hidden">
@@ -461,7 +478,7 @@ async function verifyOpeningPersistence() {
     <button type="button" data-result-turn-select="second">Segundo</button></section>
     <button type="button" data-test-begin>Comenzar duelo</button><button type="button" data-result-turn-end="1">Terminar turno</button>
     <button type="button" data-result-lp-history-open>Historial de LP</button><button type="submit" data-result-capture-save>Guardar cambios</button></form></main>
-    <script>window.initialMatch=__MATCH__;</script></body></html>`;
+    ${availabilityMarkup}<script>window.initialMatch=__MATCH__;</script></body></html>`;
   const browser = await chromium.launch({headless:true});
   try {
     for (const width of [390,1440]) {
@@ -499,6 +516,12 @@ async function verifyOpeningPersistence() {
       await page.goto('https://duel.test/');
       await page.waitForFunction(()=>Boolean(document.querySelector('[data-result-live-sync]').textContent));
       assert.deepEqual(errors,[]);
+      await page.evaluate(()=>window.testAvailability({id:27,execution_enabled:0}));
+      assert.equal(await page.textContent('[data-competition-availability-toggle]'),'Activar');
+      assert.deepEqual(await page.evaluate(()=>Object.fromEntries(new FormData(document.querySelector('#competitionAvailabilityForm')))),{action:'set_competition_enabled',competition_id:'27',expected_enabled:'0',execution_enabled:'1'});
+      assert.equal(await page.evaluate(()=>document.querySelector('[data-availability-fixture] form').dataset.originalConfiguration),'');
+      await page.evaluate(()=>window.testAvailability({id:27,execution_enabled:1}));
+      assert.equal(await page.textContent('[data-competition-availability-toggle]'),'Desactivar');
       assert((await page.textContent('[data-result-live-sync]')).includes('Sincronizado'), await page.textContent('[data-result-live-sync]'));
       assert.equal(await page.evaluate(async()=>{window.testCapture.seedPhantom();await window.testCapture.syncJudgeLiveDuel();return window.testCapture.isStarted();}),false,'A stale browser cache cannot start a server-side setup duel');
       await page.click('[data-result-roll-dice]');

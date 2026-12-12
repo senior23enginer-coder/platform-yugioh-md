@@ -103,7 +103,7 @@
       const match = selectedCaptureMatch();
       const nextName = matchSideLabel(match, nextSide.toLowerCase());
       const accepted = await window.StationXTurnConfirmation?.confirm({ text: `Al terminar este turno comenzará el turno ${completedBefore + 2} de ${nextName}.` });
-      if (!accepted || matchId !== String(activeResultCaptureMatchId) || duel !== currentLiveDuelNumber()) return;
+      if (!accepted || selectedCaptureMatch()?.competition_can_execute === false || matchId !== String(activeResultCaptureMatchId) || duel !== currentLiveDuelNumber()) return;
       if (resultCaptureModalNode.querySelector(`[data-result-capture-duel="${duel}"]`)?.value) return;
       const latestState = duelTimerState.get(duel);
       const latestCompleted = Math.max(Number(turnInputBefore?.value || 0), Number(latestState?.turnBaseline || 0) + (latestState?.turnHistory || []).length);

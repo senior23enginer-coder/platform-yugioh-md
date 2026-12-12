@@ -233,6 +233,26 @@
       operation,
       payload
     });
+    // Native POST errors predate the read_only flag. Probe the existing GET
+    // contract to distinguish a disabled event from an ordinary validation error.
+    if (operation && response.status === 422 && !data.read_only) {
+      const probe = await window.StationXBrowserTransport.liveDuel({
+        fetchResponse: fetch, createFormData: () => new FormData(),
+        getUrl: () => `./?api=duel_session&match_id=${encodeURIComponent(requestedMatchId)}`,
+        matchId: requestedMatchId, revision, operation: '', payload: {}
+      });
+      if (probe.data.read_only) Object.assign(data, {read_only: true, message: probe.data.message});
+    }
+    if (data.read_only) {
+      const match = allMatchList().find(m => String(m.id) === requestedMatchId);
+      if (match) { match.competition_can_execute = false; match.competition_blocked_reason = data.message; }
+      if (String(activeResultCaptureMatchId) === requestedMatchId) {
+        closeResultLpCalculator();
+        syncResultCaptureSummary();
+      }
+      liveDuelConflict = true;
+      throw new Error(data.message || 'Evento desactivado.');
+    }
     if (response.status === 409) {
       // Never replace an unsaved action with the conflicting server snapshot.
       liveDuelConflict = true;

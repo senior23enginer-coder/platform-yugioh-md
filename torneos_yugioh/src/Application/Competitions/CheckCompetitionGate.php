@@ -26,6 +26,16 @@ final readonly class CheckCompetitionGate
             ];
         }
         $target = $this->reader->competition($competitionId);
+        if (
+            $target &&
+            !\StationX\Yugioh\Domain\Competitions\CompetitionAvailability::enabled($target)
+        ) {
+            return [
+                'can_execute' => false,
+                'message' => 'Evento desactivado: no se pueden jugar sus combates o duelos.',
+                'dependencies' => [],
+            ];
+        }
         if ($target) {
             $admission = $this->reader->admission($target);
             if ($admission !== null && !$admission['ok']) {

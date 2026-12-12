@@ -1,4 +1,4 @@
-const CACHE_NAME = 'yugioh-md-match-v229';
+const CACHE_NAME = 'yugioh-md-match-v230';
 const APP_SHELL = [
   './assets/modules/matches/lp-history.js?v=20261212-lp-history-1',
   './assets/modules/matches/lp-history.css?v=20261212-lp-history-1',
@@ -101,7 +101,7 @@ const APP_SHELL = [
   './assets/event-audit.js?v=20261021-audit-55',
   './assets/cup-tree.js?v=20261108-cup-open-155',
   './assets/deck-events.js?v=20261024-event-filters-90',
-  './assets/daily-duels.js?v=20261026-labels-101',
+  './assets/daily-duels.js?v=20261212-event-availability-1',
   './assets/ui-labels.js?v=20261026-labels-101',
   './assets/card-inspector.js?v=20261028-inspector-111',
   './assets/deck-builder.js?v=20261028-inspector-111',
@@ -123,7 +123,7 @@ const APP_SHELL = [
   './assets/storage-maintenance.js?v=20261028-cleanup-113',
   './assets/news.css?v=20261028-news-116',
   './assets/news.js?v=20261028-news-115',
-  './assets/app.js?v=20261212-lp-history-1',
+  './assets/app.js?v=20261212-event-availability-1',
   './assets/seasons.js?v=20261016-season-editor-4',
   './manifest.webmanifest'
 ];

@@ -50,7 +50,9 @@
 
   function activeCalendarCompetitions(data, normalize) {
     const competitions = (data.competitions || []).filter(
-      (competition) => normalize(competition.active ?? "1") !== "0",
+      (competition) =>
+        normalize(competition.active ?? "1") !== "0" &&
+        Number(competition.execution_enabled ?? 1) !== 0,
     );
     const visibleStatuses = [
       "active",
@@ -89,18 +91,26 @@
       calendarFormatStyle,
     },
   ) {
+    const disabledIds = new Set(
+      (data.competitions || [])
+        .filter((c) => Number(c.execution_enabled ?? 1) === 0)
+        .map((c) => String(c.id)),
+    );
+    const availableMatches = allMatchList().filter(
+      (m) => !disabledIds.has(String(m.competition_id || "")),
+    );
     const activeCompetitions = activeCalendarCompetitions();
     const activeCompetitionIds = new Set(
       activeCompetitions.map((competition) => String(competition.id || "")),
     );
-    const scheduledMatchesByDate = allMatchList()
+    const scheduledMatchesByDate = availableMatches
       .filter((match) => match.scheduled_on)
       .reduce((map, match) => {
         map[match.scheduled_on] = map[match.scheduled_on] || [];
         map[match.scheduled_on].push(match);
         return map;
       }, {});
-    const scheduledMatchesByDateAndCompetition = allMatchList()
+    const scheduledMatchesByDateAndCompetition = availableMatches
       .filter((match) => match.scheduled_on && match.competition_id)
       .reduce((map, match) => {
         const key = `${match.scheduled_on}|${match.competition_id}`;
@@ -111,6 +121,7 @@
     const storedEventRows = (data.events || []).filter((event) => {
       const eventCompetition = String(event.competition_id || "");
       const eventCompetitionStatus = normalize(event.competition_status || "");
+      if (disabledIds.has(eventCompetition)) return false;
       return (
         !eventCompetition ||
         activeCompetitionIds.has(eventCompetition) ||

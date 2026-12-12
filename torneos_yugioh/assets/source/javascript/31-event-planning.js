@@ -76,6 +76,12 @@
     if (!competitionConfigModal || !competition) return false;
     const notice = document.querySelector('[data-event-open-error]');
     if (notice) notice.hidden = true;
+    const enabled = Number(competition.execution_enabled ?? 1) === 1;
+    competitionConfigModal.querySelector('[data-competition-availability-id]').value = String(competition.id);
+    competitionConfigModal.querySelector('[data-competition-availability-expected]').value = enabled ? '1' : '0';
+    competitionConfigModal.querySelector('[data-competition-availability-value]').value = enabled ? '0' : '1';
+    competitionConfigModal.querySelector('[data-competition-availability-toggle]').textContent = enabled ? 'Desactivar' : 'Activar';
+    competitionConfigModal.querySelector('[data-competition-availability-label]').textContent = enabled ? 'Evento activado' : 'Evento desactivado';
     activeCompetitionConfigId = String(competition.id || '');
     localStorage.setItem('dml_event_ficha_id', activeCompetitionConfigId);
     setEventFichaUrl(activeCompetitionConfigId);

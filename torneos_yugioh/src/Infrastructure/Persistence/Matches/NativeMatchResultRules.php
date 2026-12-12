@@ -32,6 +32,9 @@ final readonly class NativeMatchResultRules implements MatchResultRules
         \ygo_admission_assert_result_editable($this->pdo, $matchId);
         \ygo_workflow_assert_result_editable($this->pdo, $matchId);
         \ygo_season_require_open($this->pdo, \ygo_current_season_id($this->pdo), true, true);
+        (new \StationX\Yugioh\Infrastructure\Persistence\Competitions\CompetitionAvailabilityGuard(
+            $this->pdo,
+        ))->match($matchId);
     }
 
     public function evaluate(int $matchId, array $values): array

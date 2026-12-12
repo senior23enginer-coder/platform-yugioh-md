@@ -13,6 +13,12 @@ final readonly class NativePlatformInitialization implements PlatformInitializat
     public function ensureCoreSchema(): void
     {
         \ensure_ygo_tables($this->pdo);
+        \ygo_add_column(
+            $this->pdo,
+            'sx_ygo_competitions',
+            'execution_enabled',
+            'TINYINT(1) NOT NULL DEFAULT 1',
+        );
     }
 
     public function ensureMatchCompletionColumn(): void

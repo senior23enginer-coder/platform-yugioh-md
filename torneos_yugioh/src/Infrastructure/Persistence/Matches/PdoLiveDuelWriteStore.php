@@ -22,6 +22,9 @@ final readonly class PdoLiveDuelWriteStore implements LiveDuelWriteStore
         } else {
             \ygo_season_require_open($this->pdo, $seasonId, true);
         }
+        (new \StationX\Yugioh\Infrastructure\Persistence\Competitions\CompetitionAvailabilityGuard(
+            $this->pdo,
+        ))->match($matchId, $forUpdate);
     }
 
     public function update(int $matchId, array $state, int $revision, string $actor): void

@@ -598,4 +598,139 @@ calendarCheck(
     'Manual capacity exception bypassed participant conflict',
 );
 
+// Actual SQL persistence, guards and transaction ownership for event availability.
+$availabilityDb = new PDO('sqlite::memory:');
+$availabilityDb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$availabilityDb->exec(
+    'CREATE TABLE sx_ygo_competitions(id INTEGER PRIMARY KEY,season_id INTEGER,active INTEGER,execution_enabled INTEGER,status TEXT); CREATE TABLE sx_ygo_matches(id INTEGER PRIMARY KEY,competition_id INTEGER); CREATE TABLE sx_ygo_audit_log(entity_type TEXT,entity_id INTEGER,action TEXT,payload TEXT); INSERT INTO sx_ygo_competitions VALUES(1,1,1,1,"active"),(2,1,1,1,"active"); INSERT INTO sx_ygo_matches VALUES(1,1),(2,2)',
+);
+$availability = new \StationX\Yugioh\Application\Competitions\SetCompetitionAvailability(
+    new \StationX\Yugioh\Infrastructure\Persistence\Competitions\PdoCompetitionAvailabilityStore(
+        $availabilityDb,
+    ),
+    new \StationX\Yugioh\Infrastructure\Transactions\PdoTransactionBoundary($availabilityDb),
+);
+$guard = new \StationX\Yugioh\Infrastructure\Persistence\Competitions\CompetitionAvailabilityGuard(
+    $availabilityDb,
+);
+$availability->execute(1, 1, false, true);
+calendarCheck(
+    (int) $availabilityDb
+        ->query('SELECT execution_enabled FROM sx_ygo_competitions WHERE id=1')
+        ->fetchColumn() === 0,
+    'Disable was not persisted',
+);
+calendarCheck(
+    $availabilityDb->query('SELECT status FROM sx_ygo_competitions WHERE id=1')->fetchColumn() ===
+        'active',
+    'Availability changed lifecycle',
+);
+calendarCheck(
+    (int) $availabilityDb
+        ->query('SELECT execution_enabled FROM sx_ygo_competitions WHERE id=2')
+        ->fetchColumn() === 1,
+    'Another event changed',
+);
+try {
+    $guard->match(1);
+    throw new RuntimeException('Disabled event accepted play');
+} catch (InvalidArgumentException $error) {
+    calendarCheck($error->getCode() === 403, 'Wrong disabled response');
+}
+$guard->match(2);
+try {
+    $availability->execute(1, 1, true, true);
+    throw new RuntimeException('Stale availability accepted');
+} catch (InvalidArgumentException $error) {
+    $count++;
+}
+try {
+    $availability->execute(2, 1, true, false);
+    throw new RuntimeException('Other season accepted');
+} catch (InvalidArgumentException $error) {
+    $count++;
+}
+$availability->execute(1, 1, true, false);
+$guard->match(1);
+calendarCheck(
+    (int) $availabilityDb->query('SELECT COUNT(*) FROM sx_ygo_audit_log')->fetchColumn() === 2,
+    'Availability audit missing',
+);
+$availabilityDb->beginTransaction();
+$availability->execute(1, 1, false, true);
+calendarCheck($availabilityDb->inTransaction(), 'Borrowed transaction committed');
+$availabilityDb->rollBack();
+calendarCheck(
+    (int) $availabilityDb
+        ->query('SELECT execution_enabled FROM sx_ygo_competitions WHERE id=1')
+        ->fetchColumn() === 1,
+    'Rollback lost availability',
+);
+calendarCheck(
+    (int) $availabilityDb->query('SELECT COUNT(*) FROM sx_ygo_audit_log')->fetchColumn() === 2,
+    'Rollback left audit',
+);
+$availability->execute(1, 1, true, true);
+calendarCheck(
+    (int) $availabilityDb->query('SELECT COUNT(*) FROM sx_ygo_audit_log')->fetchColumn() === 2,
+    'Unchanged save wrote audit',
+);
+
+$gateProbe = new class implements
+    \StationX\Yugioh\Application\Competitions\CompetitionGateReader,
+    \StationX\Yugioh\Application\Competitions\CompetitionDependencyFacts
+{
+    public bool $enabled = false;
+    public function season(int $competitionId): ?array
+    {
+        return ['status' => 'active', 'ends_on' => null];
+    }
+    public function competition(int $competitionId): ?array
+    {
+        return ['execution_enabled' => (int) $this->enabled];
+    }
+    public function admission(array $competition): ?array
+    {
+        return null;
+    }
+    public function dependencies(): array
+    {
+        return [];
+    }
+    public function resultCount(int $competitionId): int
+    {
+        return 0;
+    }
+    public function honorCount(int $competitionId): int
+    {
+        return 0;
+    }
+    public function divisionCount(int $competitionId): int
+    {
+        return 0;
+    }
+    public function standings(int $competitionId): array
+    {
+        return [];
+    }
+};
+$gateClock = new class implements \StationX\Yugioh\Application\Shared\Clock {
+    public function now(): DateTimeImmutable
+    {
+        return new DateTimeImmutable('2026-12-12');
+    }
+};
+$availabilityGate = new \StationX\Yugioh\Application\Competitions\CheckCompetitionGate(
+    $gateProbe,
+    $gateProbe,
+    new \StationX\Yugioh\Application\Competitions\EvaluateCompetitionDependency($gateProbe),
+    $gateClock,
+);
+calendarCheck(
+    !$availabilityGate->execute(1)['can_execute'],
+    'Event disabled without dependencies remained executable',
+);
+$gateProbe->enabled = true;
+calendarCheck($availabilityGate->execute(1)['can_execute'], 'Reactivated event remained blocked');
+
 echo "PASS $count checks: calendar ports, 13 original scenarios, stable ordering and caller-owned transactions.\n";

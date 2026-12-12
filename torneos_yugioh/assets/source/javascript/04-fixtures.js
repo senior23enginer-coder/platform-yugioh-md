@@ -33,7 +33,7 @@
     return new Set((data.competitions || [])
       .filter((competition) => {
         const status = normalizeStatusKey(competition.status || '');
-        return Number(competition.id || 0) > 0 && ['active', 'activo', 'en_curso'].includes(status);
+        return Number(competition.execution_enabled ?? 1) !== 0 && Number(competition.id || 0) > 0 && ['active', 'activo', 'en_curso'].includes(status);
       })
       .map((competition) => String(competition.id)));
   }
