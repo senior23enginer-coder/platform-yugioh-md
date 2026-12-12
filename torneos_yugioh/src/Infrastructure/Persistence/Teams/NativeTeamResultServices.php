@@ -27,6 +27,9 @@ final readonly class NativeTeamResultServices implements TeamResultServices
 
     public function assertEditable(int $matchId): void
     {
+        (new \StationX\Yugioh\Infrastructure\Persistence\Competitions\CompetitionAvailabilityGuard(
+            $this->pdo,
+        ))->match($matchId);
         \ygo_admission_assert_result_editable($this->pdo, $matchId);
         \ygo_workflow_assert_result_editable($this->pdo, $matchId);
     }

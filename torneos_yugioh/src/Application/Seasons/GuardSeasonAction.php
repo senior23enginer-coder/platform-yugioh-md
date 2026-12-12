@@ -20,6 +20,7 @@ final readonly class GuardSeasonAction
             [
                 'save_competition',
                 'configure_competition',
+                'set_competition_enabled',
                 'save_match_result',
                 'save_match_schedule',
                 'create_match',

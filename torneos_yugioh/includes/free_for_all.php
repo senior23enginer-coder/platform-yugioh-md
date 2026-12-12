@@ -31,6 +31,9 @@ function ygo_ffa_event(PDO $p, int $id): array
     if (!$c || $c['execution_model'] !== 'free_for_all') {
         throw new InvalidArgumentException('El evento no es Battle Royale / Free-for-All.');
     }
+    (new \StationX\Yugioh\Infrastructure\Persistence\Competitions\CompetitionAvailabilityGuard(
+        $p,
+    ))->event($id, $p->inTransaction());
     ygo_season_require_open($p, (int) $c['season_id']);
     if (
         in_array(strtolower($c['status']), ['completed', 'closed', 'cancelled', 'archived'], true)

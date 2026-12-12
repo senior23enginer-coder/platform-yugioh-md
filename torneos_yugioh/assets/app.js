@@ -476,7 +476,9 @@
 
   function activeCalendarCompetitions(data, normalize) {
     const competitions = (data.competitions || []).filter(
-      (competition) => normalize(competition.active ?? "1") !== "0",
+      (competition) =>
+        normalize(competition.active ?? "1") !== "0" &&
+        Number(competition.execution_enabled ?? 1) !== 0,
     );
     const visibleStatuses = [
       "active",
@@ -515,18 +517,26 @@
       calendarFormatStyle,
     },
   ) {
+    const disabledIds = new Set(
+      (data.competitions || [])
+        .filter((c) => Number(c.execution_enabled ?? 1) === 0)
+        .map((c) => String(c.id)),
+    );
+    const availableMatches = allMatchList().filter(
+      (m) => !disabledIds.has(String(m.competition_id || "")),
+    );
     const activeCompetitions = activeCalendarCompetitions();
     const activeCompetitionIds = new Set(
       activeCompetitions.map((competition) => String(competition.id || "")),
     );
-    const scheduledMatchesByDate = allMatchList()
+    const scheduledMatchesByDate = availableMatches
       .filter((match) => match.scheduled_on)
       .reduce((map, match) => {
         map[match.scheduled_on] = map[match.scheduled_on] || [];
         map[match.scheduled_on].push(match);
         return map;
       }, {});
-    const scheduledMatchesByDateAndCompetition = allMatchList()
+    const scheduledMatchesByDateAndCompetition = availableMatches
       .filter((match) => match.scheduled_on && match.competition_id)
       .reduce((map, match) => {
         const key = `${match.scheduled_on}|${match.competition_id}`;
@@ -537,6 +547,7 @@
     const storedEventRows = (data.events || []).filter((event) => {
       const eventCompetition = String(event.competition_id || "");
       const eventCompetitionStatus = normalize(event.competition_status || "");
+      if (disabledIds.has(eventCompetition)) return false;
       return (
         !eventCompetition ||
         activeCompetitionIds.has(eventCompetition) ||
@@ -2126,7 +2137,7 @@
     return new Set((data.competitions || [])
       .filter((competition) => {
         const status = normalizeStatusKey(competition.status || '');
-        return Number(competition.id || 0) > 0 && ['active', 'activo', 'en_curso'].includes(status);
+        return Number(competition.execution_enabled ?? 1) !== 0 && Number(competition.id || 0) > 0 && ['active', 'activo', 'en_curso'].includes(status);
       })
       .map((competition) => String(competition.id)));
   }
@@ -4224,6 +4235,26 @@
       operation,
       payload
     });
+    // Native POST errors predate the read_only flag. Probe the existing GET
+    // contract to distinguish a disabled event from an ordinary validation error.
+    if (operation && response.status === 422 && !data.read_only) {
+      const probe = await window.StationXBrowserTransport.liveDuel({
+        fetchResponse: fetch, createFormData: () => new FormData(),
+        getUrl: () => `./?api=duel_session&match_id=${encodeURIComponent(requestedMatchId)}`,
+        matchId: requestedMatchId, revision, operation: '', payload: {}
+      });
+      if (probe.data.read_only) Object.assign(data, {read_only: true, message: probe.data.message});
+    }
+    if (data.read_only) {
+      const match = allMatchList().find(m => String(m.id) === requestedMatchId);
+      if (match) { match.competition_can_execute = false; match.competition_blocked_reason = data.message; }
+      if (String(activeResultCaptureMatchId) === requestedMatchId) {
+        closeResultLpCalculator();
+        syncResultCaptureSummary();
+      }
+      liveDuelConflict = true;
+      throw new Error(data.message || 'Evento desactivado.');
+    }
     if (response.status === 409) {
       // Never replace an unsaved action with the conflicting server snapshot.
       liveDuelConflict = true;
@@ -4502,6 +4533,7 @@
   function syncResultCaptureSummary() {
     if (!resultCaptureModalNode) return;
     const match = selectedCaptureMatch();
+    const eventExecutable = match?.competition_can_execute !== false;
     window.StationXParticipants?.set(resultCaptureModalNode, match);
     const details = captureDuelDetails();
     const values = details.map((item) => item.winner);
@@ -4560,7 +4592,7 @@
       const isPersistedDuel = index < persistedDuelCount;
       const isAfterClose = closingIndex >= 0 && index > closingIndex;
       const isNext = index === persistedDuelCount && !isAfterClose && !persistedFinalized;
-      const canPrepareDuel = isNext;
+      const canPrepareDuel = isNext && eventExecutable;
       const winnerLabel = detail.winner === 'A' ? 'Victoria de A' : detail.winner === 'B' ? 'Victoria de B' : detail.winner === 'E' ? 'Empate' : 'Pendiente de registrar';
       const methodLabel = detail.defeat_method === 'life_points' ? 'Derrota por LP' : detail.defeat_method === 'surrender' ? 'Rendicion' : '';
       const previousWinner = n > 1 ? details[n - 2]?.winner || '' : '';
@@ -4739,7 +4771,7 @@
     });
     const rollButton = resultCaptureModalNode.querySelector('[data-result-roll-dice]');
     if (rollButton) {
-      rollButton.disabled = persistedFinalized || matchClosed || openingTurnResolved;
+      rollButton.disabled = !eventExecutable || persistedFinalized || matchClosed || openingTurnResolved;
       rollButton.title = openingTurnResolved
         ? 'La tirada inicial ya esta registrada con eleccion de turno.'
         : (persistedFinalized || matchClosed ? 'El match ya esta cerrado.' : '');
@@ -4782,7 +4814,7 @@
     }
     const saveButton = resultCaptureModalNode.querySelector('[data-result-capture-save]');
     if (saveButton) {
-      saveButton.disabled = persistedFinalized || result.validation !== 'OK';
+      saveButton.disabled = !eventExecutable || persistedFinalized || result.validation !== 'OK';
       saveButton.innerHTML = persistedFinalized
         ? '<i class="bi bi-lock-fill"></i> Resultado cerrado'
         : '<i class="bi bi-database-check"></i> Guardar cambios';
@@ -5103,7 +5135,7 @@
       const match = selectedCaptureMatch();
       const nextName = matchSideLabel(match, nextSide.toLowerCase());
       const accepted = await window.StationXTurnConfirmation?.confirm({ text: `Al terminar este turno comenzará el turno ${completedBefore + 2} de ${nextName}.` });
-      if (!accepted || matchId !== String(activeResultCaptureMatchId) || duel !== currentLiveDuelNumber()) return;
+      if (!accepted || selectedCaptureMatch()?.competition_can_execute === false || matchId !== String(activeResultCaptureMatchId) || duel !== currentLiveDuelNumber()) return;
       if (resultCaptureModalNode.querySelector(`[data-result-capture-duel="${duel}"]`)?.value) return;
       const latestState = duelTimerState.get(duel);
       const latestCompleted = Math.max(Number(turnInputBefore?.value || 0), Number(latestState?.turnBaseline || 0) + (latestState?.turnHistory || []).length);
@@ -11436,6 +11468,12 @@
     if (!competitionConfigModal || !competition) return false;
     const notice = document.querySelector('[data-event-open-error]');
     if (notice) notice.hidden = true;
+    const enabled = Number(competition.execution_enabled ?? 1) === 1;
+    competitionConfigModal.querySelector('[data-competition-availability-id]').value = String(competition.id);
+    competitionConfigModal.querySelector('[data-competition-availability-expected]').value = enabled ? '1' : '0';
+    competitionConfigModal.querySelector('[data-competition-availability-value]').value = enabled ? '0' : '1';
+    competitionConfigModal.querySelector('[data-competition-availability-toggle]').textContent = enabled ? 'Desactivar' : 'Activar';
+    competitionConfigModal.querySelector('[data-competition-availability-label]').textContent = enabled ? 'Evento activado' : 'Evento desactivado';
     activeCompetitionConfigId = String(competition.id || '');
     localStorage.setItem('dml_event_ficha_id', activeCompetitionConfigId);
     setEventFichaUrl(activeCompetitionConfigId);

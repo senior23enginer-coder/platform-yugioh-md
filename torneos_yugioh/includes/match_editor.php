@@ -41,6 +41,11 @@ function ygo_match_editor_require_open(PDO $p, array $m, bool $playing = false):
     $c = ygo_competition_for_match($p, (int) $m['id']);
     $season = $c ? (int) $c['season_id'] : ygo_current_season_id($p);
     $s = ygo_season_require_open($p, $season, $playing, $p->inTransaction());
+    if ($playing) {
+        (new \StationX\Yugioh\Infrastructure\Persistence\Competitions\CompetitionAvailabilityGuard(
+            $p,
+        ))->match((int) $m['id'], $p->inTransaction());
+    }
     if (
         $c &&
         in_array(

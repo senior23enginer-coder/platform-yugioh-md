@@ -96,6 +96,9 @@ final class NativeFormCommands
             'save_event_admission' => new \StationX\Yugioh\Infrastructure\Http\FormActions\SaveEventAdmissionHandler(
                 $pdo,
             ),
+            'set_competition_enabled' => new \StationX\Yugioh\Infrastructure\Http\FormActions\SetCompetitionAvailabilityHandler(
+                $pdo,
+            ),
             'configure_competition' => new \StationX\Yugioh\Infrastructure\Http\FormActions\ConfigureCompetitionHandler(
                 $pdo,
             ),

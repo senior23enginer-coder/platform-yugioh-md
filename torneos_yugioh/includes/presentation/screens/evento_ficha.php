@@ -1,4 +1,14 @@
 <section class="screen event-config-screen" data-screen="evento_ficha" hidden data-competition-config-modal>
+        <div class="panel compact-panel mb-3" data-competition-availability-card>
+            <input type="hidden" form="competitionAvailabilityForm" name="action" value="set_competition_enabled">
+            <input type="hidden" form="competitionAvailabilityForm" name="competition_id" data-competition-availability-id>
+            <input type="hidden" form="competitionAvailabilityForm" name="expected_enabled" data-competition-availability-expected>
+            <input type="hidden" form="competitionAvailabilityForm" name="execution_enabled" data-competition-availability-value>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div><strong data-competition-availability-label>Evento activado</strong><p class="mb-0">Al desactivarlo se ocultan sus combates del calendario y no se pueden jugar sus combates ni duelos. Se conservan sus datos y resultados.</p></div>
+                <button type="submit" form="competitionAvailabilityForm" class="btn btn-outline-warning" data-competition-availability-toggle>Desactivar</button>
+            </div>
+        </div>
         <form method="post" class="panel event-config-form" enctype="multipart/form-data">
             <input type="hidden" name="action" value="configure_competition">
 
@@ -229,5 +239,6 @@
                 </div></div>
             </div>
         </form>
+<form id="competitionAvailabilityForm" method="post" data-competition-availability-form></form>
 </section>
 
