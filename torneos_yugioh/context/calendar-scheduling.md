@@ -52,3 +52,10 @@ Los cambios de LP también generan instantáneas. Al aceptar el cierre por cero 
 
 
 Un reporte retrospectivo explícito del editor (`reported_result: true`) admite resultados cerrados sin conocer el jugador inicial o los LP restantes del ganador. Esos LP se envían como `null` y se conserva `result_origin: operator_report`; una derrota por LP sigue exigiendo cero en el perdedor. El modo normal mantiene sus requisitos. El guardado usa la versión optimista, la transacción, el historial de corrección y la actualización de posiciones existentes.
+
+
+### Recuperación completa de una apertura guardada
+
+El lector de `duel_session` repone los dos valores del dado, su ganador, la decisión primero/segundo y el jugador inicial tanto en pantalla como en los campos ocultos del POST nativo. Recuperar solo los LP y el turno dejaba la apertura vacía después de recargar y bloqueaba el guardado posterior. El estado remoto decide si el duelo empezó; un temporizador antiguo del navegador no puede iniciar un duelo que el servidor mantiene en preparación.
+
+La tirada se encola al pulsar el botón, antes de terminar su animación. Su ganador se conserva aunque todavía no exista elección de turno. La animación no puede alterar otra partida abierta ni reemplazar una elección más reciente. «Guardar cambios» espera la cola, guarda la instantánea actual y finalmente envía el formulario una sola vez. La regresión aislada de navegador cubre 390 y 1440 px, recargas después de tirar/elegir/comenzar y los campos realmente enviados al POST, sin escribir en producción.

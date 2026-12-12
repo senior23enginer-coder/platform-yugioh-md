@@ -363,6 +363,7 @@
     const rollButton = resultCaptureModalNode.querySelector('[data-result-roll-dice]');
     if (rollButton) rollButton.addEventListener('click', () => {
       setResultSaveState('pending');
+      const rollingMatchId = String(activeResultCaptureMatchId);
       const openingRoll = rollOpeningDice();
       const { a, b, winner, attempts } = openingRoll;
       const diceInput = resultCaptureModalNode.querySelector('[data-result-capture-dice-json]');
@@ -379,15 +380,19 @@
       const d1DiceB = resultCaptureModalNode.querySelector('[data-result-duel-dice-b="1"]');
       if (d1DiceA) {
         d1DiceA.textContent = '-';
-        d1DiceA.dataset.value = '';
+        d1DiceA.dataset.value = String(a);
       }
       if (d1DiceB) {
         d1DiceB.textContent = '-';
-        d1DiceB.dataset.value = '';
+        d1DiceB.dataset.value = String(b);
       }
+      const firstChoice = resultCaptureModalNode.querySelector('[data-result-duel-turn-choice="1"]');
+      if (firstChoice) firstChoice.value = JSON.stringify({ dice_winner: winner, reason: 'dice' });
+      scheduleJudgeLiveSync();
       updateResultDie('[data-result-die-a]', 1, true);
       updateResultDie('[data-result-die-b]', 1, true);
       window.setTimeout(() => {
+        if (rollingMatchId !== String(activeResultCaptureMatchId) || parseJsonValue(diceInput?.value || '', {}).rolled_at !== roll.rolled_at) return;
         updateResultDie('[data-result-die-a]', a, false);
         updateResultDie('[data-result-die-b]', b, false);
         if (d1DiceA) {
@@ -398,10 +403,12 @@
           d1DiceB.textContent = String(b);
           d1DiceB.dataset.value = String(b);
         }
-        if (diceSummary) diceSummary.textContent = `A saco ${a}, B saco ${b}. Gano ${winner}. Falta elegir primero o segundo.`;
-        if (question) question.textContent = `${winner} gano el dado. Que elige?`;
-        if (panel) panel.hidden = false;
-        scheduleJudgeLiveSync();
+        const latestRoll = parseJsonValue(diceInput?.value || '', {});
+        if (!latestRoll.choice) {
+          if (diceSummary) diceSummary.textContent = `A saco ${a}, B saco ${b}. Gano ${winner}. Falta elegir primero o segundo.`;
+          if (question) question.textContent = `${winner} gano el dado. Que elige?`;
+          if (panel) panel.hidden = false;
+        }
       }, 1250);
     });
     resultCaptureModalNode.querySelectorAll('[data-result-turn-select]').forEach((button) => {
@@ -478,10 +485,13 @@
         if (waitingForDuelPersistence) return;
         waitingForDuelPersistence = true;
         const submitter = event.submitter;
+        const submittingMatchId = String(activeResultCaptureMatchId);
         void (async () => {
           setResultSaveState('saving');
-          const saved = await flushJudgeLiveSync();
+          let saved = await flushJudgeLiveSync();
+          if (saved && submittingMatchId === String(activeResultCaptureMatchId)) saved = await scheduleJudgeLiveSync();
           waitingForDuelPersistence = false;
+          if (submittingMatchId !== String(activeResultCaptureMatchId)) return;
           if (!saved) {
             setResultSaveState('pending');
             window.alert('No se registró el resultado: hay acciones pendientes de guardar. Revisa la conexión o el aviso de sincronización.');

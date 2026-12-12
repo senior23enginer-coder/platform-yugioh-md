@@ -9,6 +9,7 @@
     return Array.from({ length: 5 }, (_, index) => {
       const n = index + 1;
       const turnChoice = parseJsonValue(resultCaptureModalNode.querySelector(`[data-result-duel-turn-choice="${n}"]`)?.value || '', {});
+      const openingRoll = n === 1 ? parseJsonValue(resultCaptureModalNode.querySelector('[data-result-capture-dice-json]')?.value || '', {}) : {};
       const diceA = resultCaptureModalNode.querySelector(`[data-result-duel-dice-a="${n}"]`)?.dataset.value || '';
       const diceB = resultCaptureModalNode.querySelector(`[data-result-duel-dice-b="${n}"]`)?.dataset.value || '';
       const duelState = duelTimerState.get(n) || {};
@@ -42,7 +43,7 @@
         notes: resultCaptureModalNode.querySelector(`[data-result-capture-duel-note="${n}"]`)?.value || '',
         dice_a: diceA,
         dice_b: diceB,
-        dice_winner: turnChoice.dice_winner || turnChoice.chosen_by || '',
+        dice_winner: turnChoice.dice_winner || openingRoll.winner || turnChoice.chosen_by || '',
         turn_chosen_by: turnChoice.chosen_by || '',
         turn_decision: turnChoice.choice || '',
         starts_player: turnChoice.starts || '',
@@ -106,6 +107,44 @@
     };
   }
 
+  /** Rehydrate every form field used by the native POST, not just the visible turn. */
+  function restoreLiveDuelOpening(state, duel, starts) {
+    const winner = ['A', 'B'].includes(state.dice_winner) ? state.dice_winner : '';
+    const choice = normalizeTurnChoice(state.turn_decision || '');
+    const chosenBy = choice ? winner : '';
+    const turnChoiceNode = resultCaptureModalNode.querySelector(`[data-result-duel-turn-choice="${duel}"]`);
+    const existing = parseJsonValue(turnChoiceNode?.value || '', {});
+    if (turnChoiceNode) turnChoiceNode.value = JSON.stringify({
+      ...existing, dice_winner: winner, chosen_by: chosenBy,
+      choice, starts, reason: duel === 1 ? 'dice' : (existing.reason || 'previous_duel_loss')
+    });
+    ['a', 'b'].forEach(side => {
+      const value = Number(state[`dice_${side}`] || 0);
+      const node = resultCaptureModalNode.querySelector(`[data-result-duel-dice-${side}="${duel}"]`);
+      if (node) { node.dataset.value = value ? String(value) : ''; node.textContent = value ? String(value) : '-'; }
+    });
+    if (duel !== 1) return;
+    const a = Number(state.dice_a || 0), b = Number(state.dice_b || 0);
+    const hasRoll = a >= 1 && a <= 6 && b >= 1 && b <= 6 && Boolean(winner);
+    const diceInput = resultCaptureModalNode.querySelector('[data-result-capture-dice-json]');
+    const oldRoll = parseJsonValue(diceInput?.value || '', {});
+    const roll = hasRoll ? {...oldRoll, a, b, winner, chosen_by: chosenBy, choice, starts} : null;
+    if (diceInput) diceInput.value = roll ? JSON.stringify(roll) : '';
+    const text = chosenBy && choice && starts ? turnText(chosenBy, choice, starts) : '';
+    const turnInput = resultCaptureModalNode.querySelector('[data-result-capture-turn-choice]');
+    if (turnInput) turnInput.value = text;
+    const summary = resultCaptureModalNode.querySelector('[data-result-capture-dice-summary]');
+    if (summary) summary.textContent = hasRoll ? `A saco ${a}, B saco ${b}. ${text || `Gano ${winner}. Falta elegir primero o segundo.`}` : 'Sin lanzamiento registrado.';
+    const panel = resultCaptureModalNode.querySelector('[data-result-turn-choice-panel]');
+    if (panel) panel.hidden = !hasRoll || Boolean(text);
+    const question = resultCaptureModalNode.querySelector('[data-result-turn-choice-question]');
+    if (question && hasRoll) question.textContent = `${winner} gano el dado. Que elige?`;
+    if (hasRoll && (oldRoll.a !== a || oldRoll.b !== b)) {
+      updateResultDie('[data-result-die-a]', a, false);
+      updateResultDie('[data-result-die-b]', b, false);
+    }
+  }
+
   function applyLiveDuelState(state) {
     if (!state || !resultCaptureModalNode) return;
     const loadedCorrection=Math.max(0,...parseJsonValue(selectedCaptureMatch()?.duel_details||'[]',[]).map(d=>Number(d.manual_correction_at_ms||0)));
@@ -130,11 +169,7 @@
       const remoteHistory = Array.isArray(state.turn_history) ? state.turn_history : [];
       if (remoteHistory.length >= localHistory.length) runtime.turnHistory = remoteHistory;
       const recoveredStarts = inferStartsPlayer(state.starts_player, remoteHistory);
-      const turnChoiceNode = resultCaptureModalNode.querySelector(`[data-result-duel-turn-choice="${duel}"]`);
-      const turnChoice = parseJsonValue(turnChoiceNode?.value || '', {});
-      if (turnChoiceNode && recoveredStarts && !turnChoice.starts) {
-        turnChoiceNode.value = JSON.stringify({ ...turnChoice, starts: recoveredStarts, reason: turnChoice.reason || 'turn_history' });
-      }
+      restoreLiveDuelOpening(state, duel, recoveredStarts);
       runtime.turnBaseline = Math.max(Number(runtime.turnBaseline || 0), Number(state.turn_count || 0) - remoteHistory.length);
       runtime.baseElapsed = Math.max(Number(runtime.baseElapsed || 0), Number(state.elapsed_seconds || 0));
       runtime.running = Boolean(state.timer_running);
@@ -144,8 +179,7 @@
       runtime.surrenderedBy = ['A', 'B'].includes(String(state.surrendered_by || '')) ? String(state.surrendered_by) : '';
       runtime.surrenderedAt = state.surrendered_at || runtime.surrenderedAt || '';
       const remoteStarted = ['running', 'paused', 'completed'].includes(String(state.status || ''));
-      const localStarts = inferStartsPlayer(turnChoice.starts, runtime.turnHistory);
-      runtime.duelStarted = remoteStarted || (Boolean(runtime.duelStarted) && Boolean(localStarts));
+      runtime.duelStarted = remoteStarted;
       const origin = resultCaptureModalNode.querySelector(`[data-result-capture-origin="${duel}"]`);
       if (origin && remoteStarted) origin.value = 'captured';
       if (!runtime.duelStarted) {
