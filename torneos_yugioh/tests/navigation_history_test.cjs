@@ -415,6 +415,7 @@ async function verifyOpeningPersistence() {
     let activeResultCaptureMatchId = '9001', applyingLiveDuelState = false, liveDuelRevision = 0;
     const resultCaptureModalNode = document.querySelector('[data-result-capture-modal]');
     const match = window.initialMatch;
+    const resultLpState = {duel:1,start_a:8000,start_b:8000,history:[...Array.from({length:8},(_,i)=>({side:'a',operation:'subtract',before:8000-i*100,after:7900-i*100})),...Array.from({length:3},(_,i)=>({side:'B',operation:'add',before:8000+i*200,after:8200+i*200}))]};
     const allMatchList = () => [match];
     const resultLpStorageKey = n => 'lp-test-' + n;
     const duelTimerElapsed = runtime => Number(runtime.baseElapsed || 0);
@@ -430,6 +431,7 @@ async function verifyOpeningPersistence() {
     ${read('10-live-duel-state.js').split('// @runtime-start')[1]}
     ${between(timerSource,'  function beginDuel(', '  function soundDuelAlarm(')}
     ${between(lpSource, "    const rollButton = resultCaptureModalNode.querySelector('[data-result-roll-dice]');", '    duelTimerConfirmNode?.querySelector(')}
+    ${between(lpSource,"    resultCaptureModalNode.querySelector('[data-result-lp-history-open]')","    const resultLpApply = resultCaptureModalNode.querySelector('[data-result-lp-apply]');")}
     const form = resultCaptureModalNode.querySelector('[data-result-capture-form]');
     ${between(lpSource, "    let submittingPersistedResult = false;", '\n  }\n\n  syncResultRoundOptions();')}
     resultCaptureModalNode.addEventListener('click',async event=>{${between(dashboardSource,"    const endTurn = event.target.closest('[data-result-turn-end]');","    const toggle = event.target.closest('[data-result-timer-toggle]');")}});
@@ -446,7 +448,7 @@ async function verifyOpeningPersistence() {
     <input data-result-capture-lp-a="${n}" value="8000"><input data-result-capture-lp-b="${n}" value="8000">
     <input data-result-duel-turn-choice="${n}" type="hidden">
     <span data-result-duel-dice-a="${n}"></span><span data-result-duel-dice-b="${n}"></span>`).join('');
-  const markup = `<!doctype html><html><head><style>${fs.readFileSync(path.join(root,'assets/modules/matches/turn-confirmation.css'),'utf8')}</style></head><body><main data-result-capture-modal>
+  const markup = `<!doctype html><html><head><style>${fs.readFileSync(path.join(root,'assets/modules/matches/turn-confirmation.css'),'utf8')}${fs.readFileSync(path.join(root,'assets/modules/matches/lp-history.css'),'utf8')}</style></head><body><main data-result-capture-modal>
     <form data-result-capture-form method="POST" action="/">
     <input name="action" value="save_match_result" type="hidden"><input name="match_id" value="9001" type="hidden">
     <input name="result_dice_roll" data-result-capture-dice-json type="hidden">
@@ -458,7 +460,7 @@ async function verifyOpeningPersistence() {
     <button type="button" data-result-turn-select="first">Primero</button>
     <button type="button" data-result-turn-select="second">Segundo</button></section>
     <button type="button" data-test-begin>Comenzar duelo</button><button type="button" data-result-turn-end="1">Terminar turno</button>
-    <button type="submit" data-result-capture-save>Guardar cambios</button></form></main>
+    <button type="button" data-result-lp-history-open>Historial de LP</button><button type="submit" data-result-capture-save>Guardar cambios</button></form></main>
     <script>window.initialMatch=__MATCH__;</script></body></html>`;
   const browser = await chromium.launch({headless:true});
   try {
@@ -492,6 +494,7 @@ async function verifyOpeningPersistence() {
       });
       await page.addInitScript(read('shared/browser-transport.js'));
       await page.addInitScript(fs.readFileSync(path.join(root,'assets/modules/matches/turn-confirmation.js'),'utf8'));
+      await page.addInitScript(fs.readFileSync(path.join(root,'assets/modules/matches/lp-history.js'),'utf8'));
       await page.addInitScript(`document.addEventListener('DOMContentLoaded',()=>{${runtime}})`);
       await page.goto('https://duel.test/');
       await page.waitForFunction(()=>Boolean(document.querySelector('[data-result-live-sync]').textContent));
@@ -520,12 +523,29 @@ async function verifyOpeningPersistence() {
       await page.waitForFunction(()=>window.testCapture?.isStarted());
       const opening=JSON.parse(await page.inputValue('[data-result-capture-dice-json]'));
       assert.deepEqual([opening.a,opening.b,opening.winner,opening.chosen_by,opening.choice,opening.starts],[3,4,'B','B',choice,expectedStarts]);
+      const beforeHistoryWrites=checkpoints.length;
+      await page.click('[data-result-lp-history-open]');
+      await page.locator('.result-lp-history-dialog[open]').waitFor();
+      assert.equal(await page.locator('[data-lp-history-player=a] li').count(),8,'History shows more than the six-item summary');
+      assert.equal(await page.locator('[data-lp-history-player=b] li').count(),3,'Each player has separate changes');
+      assert((await page.textContent('[data-lp-history-player=a]')).includes('Antes: 8.000 LP'));
+      assert((await page.textContent('[data-lp-history-player=b]')).includes('Después: 8.200 LP'));
+      const historyBounds=await page.locator('.result-lp-history-dialog').boundingBox();
+      assert(historyBounds.x>=0 && historyBounds.x+historyBounds.width<=width);
+      await page.click('[data-lp-history-close]');
+      assert.equal(checkpoints.length,beforeHistoryWrites,'Opening history cannot write LP');
+      await page.evaluate(()=>window.StationXLpHistory.open({duel:2,history:[],players:{a:'Another A',b:'Another B'}}));
+      assert.equal(await page.locator('.result-lp-history-dialog li').count(),0,'Other duels cannot retain previous history');
+      assert((await page.textContent('.result-lp-history-dialog')).includes('Duelo D2'));
+      assert((await page.textContent('[data-lp-history-player=a]')).includes('Sin movimientos registrados'));
+      await page.keyboard.press('Escape');
+      await page.locator('.result-lp-history-dialog[open]').waitFor({state:'hidden'});
       const beforeTurnWrites=checkpoints.length;
       await page.click('[data-result-turn-end]');
       await page.locator('dialog[open]').waitFor();
-      assert.equal(await page.textContent('dialog h2'),'Pasar al siguiente turno');
+      assert.equal(await page.textContent('.result-turn-confirmation h2'),'Pasar al siguiente turno');
       assert.equal(checkpoints.length,beforeTurnWrites,'Opening the confirmation cannot save a turn');
-      const dialogBounds=await page.locator('dialog').boundingBox();
+      const dialogBounds=await page.locator('.result-turn-confirmation').boundingBox();
       assert(dialogBounds.x>=0 && dialogBounds.x+dialogBounds.width<=width,'Confirmation fits the viewport');
       await page.click('[data-turn-cancel]');
       await page.locator('dialog[open]').waitFor({state:'hidden'});
@@ -550,6 +570,6 @@ async function verifyOpeningPersistence() {
       await context.close();
     }
   } finally { await browser.close(); }
-  console.log('Duel opening and turn confirmation: reload, first/second choice, cancel/Escape/confirm, persistence and native POST verified at 390/1440px.');
+  console.log('Duel opening, LP history and turn confirmation: reload, first/second choice, cancel/Escape/confirm, persistence and native POST verified at 390/1440px.');
 }
 verifyOpeningPersistence().catch(error=>{console.error(error);process.exitCode=1;});

@@ -136,3 +136,8 @@ en `context/startup-performance.md`; regresión en `tests/startup_resources_test
 ## `matches/turn-confirmation`
 
 Diálogo accesible para confirmar el cambio de turno en la consola del juez. Ofrece Cancelar/Escape y «Terminar turno»; solo devuelve la decisión. El adaptador de resultados conserva la validación del estado y la persistencia. Pruebas de navegador en `tests/navigation_history_test.cjs`, con HTTP aislado.
+
+
+## `matches/lp-history`
+
+Visor de solo lectura de los movimientos de LP registrados en el duelo seleccionado. Separa ambos jugadores y conserva orden, operación y valores antes/después sin limitarse al resumen de seis movimientos. Es accesible por teclado y adapta dos columnas a una en móvil. No genera movimientos, cambia LP ni escribe en el servidor. El historial disponible conserva el límite de almacenamiento existente de la calculadora.

@@ -980,6 +980,7 @@
                         </div>
                     </div>
                     <button class="btn btn-outline-info" type="button" data-result-standard-open><i class="bi bi-calculator"></i> Abrir calculadora auxiliar</button>
+                    <button class="btn btn-outline-info" type="button" data-result-lp-history-open><i class="bi bi-clock-history"></i> Historial de LP</button>
                     <div class="result-lp-history" data-result-lp-history>Sin movimientos registrados.</div>
                     <footer>
                         <button class="btn btn-outline-light" type="button" data-result-lp-close>Cerrar</button>

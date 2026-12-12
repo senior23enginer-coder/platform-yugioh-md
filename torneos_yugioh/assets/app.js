@@ -5329,6 +5329,7 @@
 
   function closeResultLpCalculator() {
     window.StationXLpWorkspace?.close();
+    window.StationXLpHistory?.close();
     const calculator = resultCaptureModalNode?.querySelector('[data-result-lp-calculator]');
     if (resultLpState?.running) resultLpState.running = false;
     stopResultLpTimer();
@@ -5533,6 +5534,15 @@
       resultLpState.entry = String(Math.max(0, Math.min(99999, Math.round(Math.abs(value)))));
       renderResultLpCalculator();
       window.StationXLpWorkspace.close();
+    });
+    resultCaptureModalNode.querySelector('[data-result-lp-history-open]')?.addEventListener('click', () => {
+      if (!resultLpState) return;
+      const match = selectedCaptureMatch();
+      window.StationXLpHistory?.open({
+        history: resultLpState.history, duel: resultLpState.duel,
+        players: {a: matchSideLabel(match, 'a'), b: matchSideLabel(match, 'b')},
+        initial: {a: resultLpState.start_a, b: resultLpState.start_b}
+      });
     });
     const resultLpApply = resultCaptureModalNode.querySelector('[data-result-lp-apply]');
     if (resultLpApply) resultLpApply.addEventListener('click', () => {
