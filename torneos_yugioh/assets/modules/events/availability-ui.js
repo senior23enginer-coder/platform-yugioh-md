@@ -72,11 +72,12 @@
     scope.value = "event";
     scope.querySelector('[value="divisions"]').disabled = !divisions.length;
     node("[data-event-availability-divisions]").hidden = !divisions.length;
-    node("[data-event-availability-action]").value = Number(
-      event.execution_enabled ?? 1,
-    )
-      ? "0"
-      : "1";
+    node("[data-event-availability-action]").value =
+      Number(event.execution_enabled ?? 1) &&
+      (!divisions.length ||
+        divisions.some((d) => Number(d.execution_enabled ?? 1) !== 0))
+        ? "0"
+        : "1";
     node("[data-event-availability-snapshot]").value = JSON.stringify(
       Object.fromEntries(
         divisions.map((d) => [d.id, Number(d.execution_enabled ?? 1)]),

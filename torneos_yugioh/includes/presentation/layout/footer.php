@@ -34,10 +34,10 @@ if (is_file($stationxReleasePath)) {
 <script src="./assets/modules/cup-bracket/navigation.js?v=20261108-cup-open-155" defer></script>
 <script src="./assets/cup-tree.js?v=20261108-cup-open-155" defer></script>
 <script src="./assets/deck-events.js?v=20261024-event-filters-90" defer></script>
-<script src="./assets/modules/events/availability-policy.js?v=20261212-division-activation-1" defer></script>
-<script src="./assets/modules/events/availability-ui.js?v=20261212-division-activation-1" defer></script>
-<link href="./assets/modules/events/availability.css?v=20261212-division-activation-1" rel="stylesheet">
-<script src="./assets/daily-duels.js?v=20261212-division-activation-1" defer></script>
+<script src="./assets/modules/events/availability-policy.js?v=20261212-division-activation-2" defer></script>
+<script src="./assets/modules/events/availability-ui.js?v=20261212-division-activation-2" defer></script>
+<link href="./assets/modules/events/availability.css?v=20261212-division-activation-2" rel="stylesheet">
+<script src="./assets/daily-duels.js?v=20261212-division-activation-2" defer></script>
 <script src="./assets/card-inspector.js?v=20261119-study-photo-1" defer></script>
 <script src="./assets/deck-builder.js?v=20261119-study-photo-1" defer></script>
 <script src="./assets/deck-history.js?v=20261024-history-92" defer></script>
@@ -122,7 +122,7 @@ if (is_file($stationxReleasePath)) {
 <script src="./assets/modules/matches/turn-confirmation.js?v=20261212-turn-confirm-1" defer></script>
 <link rel="stylesheet" href="./assets/modules/matches/lp-history.css?v=20261212-lp-history-1">
 <script src="./assets/modules/matches/lp-history.js?v=20261212-lp-history-1" defer></script>
-<script src="./assets/app.js?v=20261212-division-activation-1" defer></script>
+<script src="./assets/app.js?v=20261212-division-activation-2" defer></script>
 <link rel="stylesheet" href="./assets/modules/deck-guide/analysis-progress.css?v=20261121-task-grid-1">
 <script src="./assets/modules/deck-guide/analysis-progress.js?v=20261121-task-grid-1" defer></script>
 <script src="./assets/match-editor.js?v=20261027-participants-103" defer></script>

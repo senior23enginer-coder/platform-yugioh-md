@@ -1,8 +1,8 @@
-const CACHE_NAME = 'yugioh-md-match-v232';
+const CACHE_NAME = 'yugioh-md-match-v233';
 const APP_SHELL = [
-  './assets/modules/events/availability-policy.js?v=20261212-division-activation-1',
-  './assets/modules/events/availability-ui.js?v=20261212-division-activation-1',
-  './assets/modules/events/availability.css?v=20261212-division-activation-1',
+  './assets/modules/events/availability-policy.js?v=20261212-division-activation-2',
+  './assets/modules/events/availability-ui.js?v=20261212-division-activation-2',
+  './assets/modules/events/availability.css?v=20261212-division-activation-2',
   './assets/modules/matches/lp-history.js?v=20261212-lp-history-1',
   './assets/modules/matches/lp-history.css?v=20261212-lp-history-1',
   './assets/modules/matches/turn-confirmation.js?v=20261212-turn-confirm-1',
@@ -104,7 +104,7 @@ const APP_SHELL = [
   './assets/event-audit.js?v=20261021-audit-55',
   './assets/cup-tree.js?v=20261108-cup-open-155',
   './assets/deck-events.js?v=20261024-event-filters-90',
-  './assets/daily-duels.js?v=20261212-division-activation-1',
+  './assets/daily-duels.js?v=20261212-division-activation-2',
   './assets/ui-labels.js?v=20261026-labels-101',
   './assets/card-inspector.js?v=20261028-inspector-111',
   './assets/deck-builder.js?v=20261028-inspector-111',
@@ -126,7 +126,7 @@ const APP_SHELL = [
   './assets/storage-maintenance.js?v=20261028-cleanup-113',
   './assets/news.css?v=20261028-news-116',
   './assets/news.js?v=20261028-news-115',
-  './assets/app.js?v=20261212-division-activation-1',
+  './assets/app.js?v=20261212-division-activation-2',
   './assets/seasons.js?v=20261016-season-editor-4',
   './manifest.webmanifest'
 ];

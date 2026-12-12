@@ -59,6 +59,10 @@ final readonly class ProjectCompetitionReadModel
             }
             $competition['division_ids'] = $associatedDivisionIds;
             $competition['division_count'] = count($associatedDivisionIds);
+            $owned = $leagueDivisionIdsByCompetition[$competitionId] ?? [];
+            $competition['availability_enabled'] =
+                (int) ($competition['execution_enabled'] ?? 1) !== 0 &&
+                (!$owned || count($disabledDivisions[$competitionId] ?? []) < count($owned));
             $gate = $this->services->gate($competitionId);
             $competition['dependencies'] = $gate['dependencies'];
             $competition['can_execute'] = $gate['can_execute'];

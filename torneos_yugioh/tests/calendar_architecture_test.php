@@ -768,6 +768,21 @@ calendarCheck(
     'Legacy master disable reopened unselected division',
 );
 
+$scoped->execute(1, 1, false, true, 'divisions', [12], [11 => 0, 12 => 1]);
+calendarCheck(
+    (int) $scopedDb
+        ->query('SELECT execution_enabled FROM sx_ygo_competitions WHERE id=1')
+        ->fetchColumn() === 0,
+    'Last disabled division must disable its league',
+);
+$scoped->execute(1, 1, true, false, 'divisions', [11], [11 => 0, 12 => 0]);
+$scopedGuard->match(1);
+calendarCheck(
+    (int) $scopedDb
+        ->query('SELECT execution_enabled FROM sx_ygo_divisions WHERE id=12')
+        ->fetchColumn() === 0,
+    'Reactivating one division reopened its sibling',
+);
 $gateProbe = new class implements
     \StationX\Yugioh\Application\Competitions\CompetitionGateReader,
     \StationX\Yugioh\Application\Competitions\CompetitionDependencyFacts
