@@ -522,8 +522,16 @@
         .filter((c) => Number(c.execution_enabled ?? 1) === 0)
         .map((c) => String(c.id)),
     );
-    const availableMatches = allMatchList().filter(
-      (m) => !disabledIds.has(String(m.competition_id || "")),
+    const allMatches = allMatchList();
+    const scheduledKeys = new Set(
+      allMatches
+        .filter((m) => m.scheduled_on && m.competition_id)
+        .map((m) => `${m.scheduled_on}|${m.competition_id}`),
+    );
+    const availableMatches = allMatches.filter(
+      (m) =>
+        !disabledIds.has(String(m.competition_id || "")) &&
+        (root.StationXAvailability?.matchEnabled(data, m) ?? true),
     );
     const activeCompetitions = activeCalendarCompetitions();
     const activeCompetitionIds = new Set(
@@ -548,6 +556,26 @@
       const eventCompetition = String(event.competition_id || "");
       const eventCompetitionStatus = normalize(event.competition_status || "");
       if (disabledIds.has(eventCompetition)) return false;
+      if (
+        eventCompetition &&
+        scheduledKeys.has(`${event.event_date}|${eventCompetition}`) &&
+        !scheduledMatchesByDateAndCompetition[
+          `${event.event_date}|${eventCompetition}`
+        ]?.length
+      )
+        return false;
+      if (
+        eventCompetition &&
+        !scheduledKeys.has(`${event.event_date}|${eventCompetition}`) &&
+        !(
+          root.StationXAvailability?.matchEnabled(data, {
+            competition_id: eventCompetition,
+            division: event.division_code,
+            division_id: event.division_id,
+          }) ?? true
+        )
+      )
+        return false;
       return (
         !eventCompetition ||
         activeCompetitionIds.has(eventCompetition) ||
@@ -638,6 +666,11 @@
             .filter(
               (match) =>
                 match.scheduled_on &&
+                (root.StationXAvailability?.matchEnabled(data, {
+                  ...match,
+                  division,
+                }) ??
+                  true) &&
                 (!match.competition_id ||
                   activeCompetitionIds.has(String(match.competition_id))),
             )
@@ -2169,6 +2202,7 @@
       match.id
       && match.competition_id
       && activeIds.has(String(match.competition_id))
+      && (window.StationXAvailability?.matchEnabled(data, match) ?? true)
       && !['FINALIZADA', 'completed', 'finalizada', 'cancelled', 'canceled', 'anulado'].includes(String(match.estado || match.status || ''))
     );
   }
@@ -11494,6 +11528,7 @@
     competitionConfigModal.querySelector('[data-competition-availability-value]').value = enabled ? '0' : '1';
     competitionConfigModal.querySelector('[data-competition-availability-toggle]').textContent = enabled ? 'Desactivar' : 'Activar';
     competitionConfigModal.querySelector('[data-competition-availability-label]').textContent = enabled ? 'Evento activado' : 'Evento desactivado';
+    window.StationXEventAvailabilityUi?.configure(competition, data);
     activeCompetitionConfigId = String(competition.id || '');
     localStorage.setItem('dml_event_ficha_id', activeCompetitionConfigId);
     setEventFichaUrl(activeCompetitionConfigId);

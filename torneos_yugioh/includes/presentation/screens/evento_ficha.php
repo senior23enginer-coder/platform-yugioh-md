@@ -5,8 +5,8 @@
             <input type="hidden" form="competitionAvailabilityForm" name="expected_enabled" data-competition-availability-expected>
             <input type="hidden" form="competitionAvailabilityForm" name="execution_enabled" data-competition-availability-value>
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                <div><strong data-competition-availability-label>Evento activado</strong><p class="mb-0">Al desactivarlo se ocultan sus combates del calendario y no se pueden jugar sus combates ni duelos. Se conservan sus datos y resultados.</p></div>
-                <button type="submit" form="competitionAvailabilityForm" class="btn btn-outline-warning" data-competition-availability-toggle>Desactivar</button>
+                <div><strong data-competition-availability-label>Evento activado</strong><p class="mb-0">Gestiona el evento completo o sus divisiones. Se conservan la programación, los combates y sus resultados.</p></div>
+                <button type="button" class="btn btn-outline-warning" data-competition-availability-toggle>Activación y divisiones</button>
             </div>
         </div>
         <form method="post" class="panel event-config-form" enctype="multipart/form-data">
@@ -239,6 +239,19 @@
                 </div></div>
             </div>
         </form>
-<form id="competitionAvailabilityForm" method="post" data-competition-availability-form></form>
+<dialog class="event-availability-dialog" data-event-availability-dialog aria-labelledby="eventAvailabilityTitle">
+    <form id="competitionAvailabilityForm" method="post" data-competition-availability-form>
+        <header><div><h2 id="eventAvailabilityTitle">Activar o desactivar</h2><p data-event-availability-name></p></div><button type="button" class="btn btn-outline-light" data-event-availability-close aria-label="Cerrar">×</button></header>
+        <div class="event-availability-body">
+            <p>Las fechas, los combates y los resultados se conservan. Los desactivados no aparecen en calendario ni notificaciones y no se pueden jugar.</p>
+            <input type="hidden" name="expected_divisions" data-event-availability-snapshot>
+            <label>Aplicar a<select class="form-select" name="availability_scope" data-event-availability-scope><option value="event">Toda la liga o evento</option><option value="divisions">Divisiones seleccionadas</option></select></label>
+            <label>Acción<select class="form-select" data-event-availability-action><option value="1">Activar</option><option value="0">Desactivar</option></select></label>
+            <section data-event-availability-divisions><div class="event-availability-select"><strong>Divisiones</strong><button type="button" class="btn btn-outline-info btn-sm" data-event-availability-all>Seleccionar todas</button><button type="button" class="btn btn-outline-light btn-sm" data-event-availability-none>Limpiar selección</button></div><div data-event-availability-rows></div></section>
+            <p data-event-availability-summary role="status"></p>
+        </div>
+        <footer><button type="button" class="btn btn-outline-light" data-event-availability-close>Cancelar</button><button type="submit" class="btn btn-primary" data-event-availability-save>Aplicar cambios</button></footer>
+    </form>
+</dialog>
 </section>
 

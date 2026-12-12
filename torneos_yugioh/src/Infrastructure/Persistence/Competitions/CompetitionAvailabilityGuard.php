@@ -30,8 +30,27 @@ final readonly class CompetitionAvailabilityGuard
     }
     public function match(int $matchId, bool $lock = true): void
     {
-        $q = $this->pdo->prepare('SELECT competition_id FROM sx_ygo_matches WHERE id=?');
+        $q = $this->pdo->prepare('SELECT * FROM sx_ygo_matches WHERE id=?');
         $q->execute([$matchId]);
-        $this->event((int) $q->fetchColumn(), $lock);
+        $match = $q->fetch(PDO::FETCH_ASSOC) ?: [];
+        $competitionId = (int) ($match['competition_id'] ?? 0);
+        $this->event($competitionId, $lock);
+        if ($competitionId <= 0 || (int) ($match['division_id'] ?? 0) <= 0) {
+            return;
+        }
+        $q = $this->pdo->prepare(
+            'SELECT d.* FROM sx_ygo_divisions d JOIN sx_ygo_competitions c ON c.id=d.league_competition_id WHERE d.id=? AND c.id=? AND c.type=\'league\'' .
+                ($lock && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                    ? ' FOR UPDATE'
+                    : ''),
+        );
+        $q->execute([(int) $match['division_id'], $competitionId]);
+        $division = $q->fetch(PDO::FETCH_ASSOC);
+        if ($division && !CompetitionAvailability::enabled($division)) {
+            throw new InvalidArgumentException(
+                'División desactivada: no se pueden jugar ni guardar sus combates o duelos.',
+                403,
+            );
+        }
     }
 }

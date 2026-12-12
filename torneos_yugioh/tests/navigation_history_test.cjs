@@ -622,3 +622,94 @@ async function verifyOpeningPersistence() {
   console.log('Duel opening, LP history and turn confirmation: reload, first/second choice, cancel/Escape/confirm, persistence and native POST verified at 390/1440px.');
 }
 verifyOpeningPersistence().catch(error=>{console.error(error);process.exitCode=1;});
+
+
+// Scoped league/division availability: shared infrastructure and native modal.
+{
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {chromium} = require('playwright');
+const assets = path.join(__dirname, '../assets');
+const policy = require('../assets/modules/events/availability-policy.js');
+const projection = require('../assets/source/javascript/shared/calendar-projection.js');
+const data = {serverToday:'2026-12-12',competitions:[{id:1,type:'league',active:1,status:'active',execution_enabled:1,name:'Apex'},{id:2,type:'cup',active:1,status:'active',execution_enabled:1,name:'Cup'}],divisions:{A:{id:11,name:'Primera división',league_competition_id:1,execution_enabled:1},B:{id:12,name:'Segunda división',league_competition_id:1,execution_enabled:0}},fixtures:{A:[{ronda:1,matches:[{id:1,division:'A',competition_id:1,scheduled_on:'2026-12-12',starts_at:'19:00',estado:'PENDIENTE'}]}],B:[{ronda:1,matches:[{id:2,division:'B',competition_id:1,scheduled_on:'2026-12-12',starts_at:'20:00',estado:'PENDIENTE'},{id:3,division:'B',competition_id:1,scheduled_on:'2026-12-13',estado:'PENDIENTE'}]}]},events:[{id:1,competition_id:1,division_code:'A',event_date:'2026-12-12',event_type:'league'},{id:2,competition_id:1,division_code:'A',event_date:'2026-12-13',event_type:'league'}]};
+const matches=()=>Object.values(data.fixtures).flatMap(rs=>rs.flatMap(r=>r.matches));
+const norm=v=>String(v||'').toLowerCase();
+const calendar=()=>projection.calendarEvents(data,{activeCalendarCompetitions:()=>projection.activeCalendarCompetitions(data,norm),allMatchList:matches,normalize:norm,styleForEvent:()=>({accent:'#fff',label:'Liga'}),fixtureRoundsFor:k=>data.fixtures[k],matchVersusLabel:()=>'',calendarCompletion:()=> 'incomplete',normalizeStatusKey:norm,calendarFormatStyle:()=>({key:'tcg',accent:'#fff'})});
+const before=JSON.stringify(matches());
+assert(policy.matchEnabled(data,matches()[0]));
+assert(!policy.matchEnabled(data,matches()[1]));
+assert.deepEqual(calendar().flatMap(e=>e.matches.map(m=>m.id)),[1]);
+const daily={window:{StationXAvailability:policy}};
+vm.runInNewContext(fs.readFileSync(path.join(assets,'daily-duels.js'),'utf8'),daily);
+assert.deepEqual(Array.from(daily.window.YgoDailyDuels.build(data,matches()),m=>m.id),[1]);
+data.divisions.A.execution_enabled=0;
+assert.deepEqual(calendar(),[],'Stored empty league days must not leak when every division is disabled');
+data.divisions.B.execution_enabled=1;
+assert.deepEqual(calendar().flatMap(e=>e.matches.map(m=>m.id)),[2,3]);
+data.competitions[0].execution_enabled=0;
+assert.deepEqual(calendar(),[],'Master event disable overrides division flags');
+assert.equal(JSON.stringify(matches()),before,'Availability cannot remove fixtures or dates');
+data.competitions[0].execution_enabled=1;
+data.divisions.A.execution_enabled=1;
+data.divisions.B.execution_enabled=0;
+
+(async()=>{
+  const browser=await chromium.launch({headless:true});
+  try {
+    const source=fs.readFileSync(path.join(__dirname,'../includes/presentation/screens/evento_ficha.php'),'utf8');
+    const card=source.slice(source.indexOf('<div class="panel compact-panel mb-3" data-competition-availability-card>'),source.indexOf('<form method="post"'));
+    const start=source.indexOf('<dialog class="event-availability-dialog"');
+    const modal=source.slice(start,source.indexOf('</dialog>',start)+9);
+    for(const width of [1440,390]){
+      const page=await browser.newPage({viewport:{width,height:900}});
+      await page.setContent(card+modal);
+      await page.addStyleTag({path:path.join(assets,'modules/events/availability.css')});
+      await page.addScriptTag({path:path.join(assets,'modules/events/availability-policy.js')});
+      await page.addScriptTag({path:path.join(assets,'modules/events/availability-ui.js')});
+      await page.evaluate(data=>{
+        window.fixtureData=data;window.sent=[];
+        document.querySelector('#competitionAvailabilityForm').addEventListener('submit',e=>{e.preventDefault();window.sent.push(Array.from(new FormData(e.target)));});
+        window.StationXEventAvailabilityUi.configure(data.competitions[0],data);
+      },data);
+      await page.locator('[data-competition-availability-toggle]').click();
+      assert(await page.locator('dialog').evaluate(n=>n.open));
+      assert.equal(await page.locator('[name="division_ids[]"]').count(),2);
+      await page.selectOption('[data-event-availability-scope]','divisions');
+      assert(await page.locator('[data-event-availability-save]').isDisabled());
+      await page.locator('[name="division_ids[]"][value="12"]').check();
+      await page.selectOption('[data-event-availability-action]','1');
+      await page.locator('[data-event-availability-save]').click();
+      const sent=await page.evaluate(()=>window.sent[0]);
+      assert.deepEqual(sent.filter(([k])=>k==='division_ids[]'),[['division_ids[]','12']]);
+      const fields=Object.fromEntries(sent);
+      assert.equal(fields.competition_id,'1');assert.equal(fields.execution_enabled,'1');assert.equal(fields.expected_enabled,'1');assert.equal(fields.availability_scope,'divisions');
+      assert.deepEqual(JSON.parse(fields.expected_divisions),{11:1,12:0});
+      await page.locator('[data-event-availability-all]').click();
+      assert.equal(await page.locator('[name="division_ids[]"]:checked').count(),2);
+      await page.selectOption('[data-event-availability-scope]','event');
+      await page.selectOption('[data-event-availability-action]','0');
+      await page.locator('[data-event-availability-save]').click();
+      assert.equal(await page.evaluate(()=>window.sent[1].filter(([k])=>k==='division_ids[]').length),0);
+      await page.locator('[data-event-availability-close]').last().click();
+      await page.locator('[data-competition-availability-toggle]').click();
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(()=>!document.querySelector('dialog').open);
+      assert.equal(await page.evaluate(()=>window.sent.length),2,'Cancel/Escape must never submit');
+      await page.locator('[data-competition-availability-toggle]').click();
+      await page.evaluate(()=>window.StationXEventAvailabilityUi.configure(window.fixtureData.competitions[1],window.fixtureData));
+      assert.equal(await page.locator('dialog').evaluate(n=>n.open),false,'Changing events closes an older selection');
+      await page.locator('[data-competition-availability-toggle]').click();
+      assert(await page.locator('[data-event-availability-scope] option[value="divisions"]').evaluate(n=>n.disabled));
+      assert(await page.locator('[data-event-availability-divisions]').isHidden());
+      assert(await page.locator('dialog').evaluate(n=>n.getBoundingClientRect().width<=innerWidth));
+      await page.close();
+    }
+  } finally { await browser.close(); }
+  console.log('Availability modal: league, selected/all divisions, payload, cancellation, calendar and daily visibility verified at 390/1440px.');
+})().catch(e=>{console.error(e);process.exitCode=1;});
+
+}

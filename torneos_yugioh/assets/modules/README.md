@@ -141,3 +141,8 @@ Diálogo accesible para confirmar el cambio de turno en la consola del juez. Ofr
 ## `matches/lp-history`
 
 Visor de solo lectura de los movimientos de LP registrados en el duelo seleccionado. Separa ambos jugadores y conserva orden, operación y valores antes/después sin limitarse al resumen de seis movimientos. Es accesible por teclado y adapta dos columnas a una en móvil. No genera movimientos, cambia LP ni escribe en el servidor. El historial disponible conserva el límite de almacenamiento existente de la calculadora.
+
+
+## `events/`
+
+`availability-policy.js` interpreta disponibilidad de evento y división sin modificar fixtures. `availability-ui.js` y `availability.css` abren la modal nativa de la ficha: alcance completo o divisiones seleccionadas, seleccionar todas, acción Activar/Desactivar y envío por el formulario nativo versionado. La programación permanece consultable; solo calendario, alertas y permiso de juego dependen de la disponibilidad. Las pruebas genéricas están consolidadas en `navigation_history_test.cjs` y `calendar_architecture_test.php`.
