@@ -71,3 +71,10 @@ La tirada se encola al pulsar el botón, antes de terminar su animación. Su gan
 La ficha permite Activar/Desactivar con `set_competition_enabled`. `sx_ygo_competitions.execution_enabled` es independiente de `active` (archivo) y `status` (fase competitiva), con valor inicial 1. La actualización se limita al evento de la temporada actual, compara el valor esperado, bloquea su fila y registra antes/después en la auditoría dentro de una transacción.
 
 Los eventos desactivados permanecen consultables y reactivables, con sus resultados, fases, participantes y fechas intactos. No aparecen en calendarios, alertas ni agenda diaria. El servidor rechaza captura normal, edición manual de resultados, estados de duelo en vivo, resultados por equipos y acciones Free-for-All; este bloqueo no depende de la guardia de fechas. Una consola abierta pasa a solo lectura al recibir ese bloqueo. Reactivar restaura su disponibilidad y conserva los demás requisitos de temporada/admisión/dependencias.
+
+
+## Consulta de programación por división
+
+Una jornada persistida de liga puede agrupar combates de varias divisiones aunque su cabecera conserve la división principal. El filtro del calendario selecciona por la división de cada combate y recalcula la finalización con ese subconjunto; no descarta una segunda división por la cabecera de la jornada. La consulta sin filtro conserva todos los combates. Los filtros de deck/equipo y división se intersectan sin modificar fechas, fixtures ni resultados.
+
+La disponibilidad del evento afecta únicamente la visibilidad del calendario/alertas y la posibilidad de jugar: desactivarlo no elimina su programación ni la consulta en Centro de partidas o en la ficha del evento. Las pruebas sintéticas cubren jornadas mixtas, días con solo segunda división, finalización y ausencia de mutaciones; la auditoría de producción cruza los decks asignados con los cruces de ida/vuelta, fechas y sus representaciones.

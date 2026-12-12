@@ -240,6 +240,32 @@ assert.equal(calendarProjection.activeCalendarCompetitions(disabledCalendarData,
 disabledCalendarData.competitions.forEach(c=>{c.execution_enabled=1;});
 assert.deepEqual(calendarProjection.calendarEvents(disabledCalendarData,{...calendarContext,activeCalendarCompetitions:()=>calendarProjection.activeCalendarCompetitions(disabledCalendarData,calendarNorm)}),projectedCalendar(),'Reactivating must restore the same calendar entries');
 
+// A league's stored calendar day uses its primary division even when the day's
+// actual matches belong to its second division. Filter the matches, not the day.
+const mixedDivisionEvents = [
+  {id:'day-1',date:'2026-12-13',type:'league',division:'APEX_1',title:'Apex',completion:'incomplete',matches:[
+    {id:101,division:'APEX_1',deck_a_id:10,estado:'FINALIZADA'},
+    {id:102,division:'APEX_2',deck_a_id:20,estado:'PENDIENTE'}
+  ]},
+  {id:'day-2',date:'2026-12-14',type:'league',division:'APEX_1',title:'Apex',matches:[{id:103,division:'APEX_2',deck_a_id:10,estado:'PENDIENTE'}]},
+  {id:'empty',type:'league',division:'APEX_2',title:'Planning',matches:[]},
+];
+const mixedBefore = JSON.stringify(mixedDivisionEvents);
+const filterDivision = (division,scope=null)=>calendarProjection.filteredCalendarEvents({
+  calendarEvents:()=>mixedDivisionEvents,type:'league',division,search:'',normalize:calendarNorm,
+  calendarProfileScope:scope,calendarMatchBelongsToScope:(match,selected)=>match.deck_a_id===selected.id,
+  calendarCompletion:matches=>matches.every(m=>m.estado==='FINALIZADA')?'complete':'incomplete'
+});
+assert.deepEqual(filterDivision('APEX_1').flatMap(e=>e.matches.map(m=>m.id)),[101]);
+assert.equal(filterDivision('APEX_1')[0].completion,'complete','Completion belongs to the selected division');
+assert.deepEqual(filterDivision('APEX_2').flatMap(e=>e.matches.map(m=>m.id)),[102,103],'Second division must remain visible on every date');
+assert.deepEqual(filterDivision('APEX_2',{id:10}).flatMap(e=>e.matches.map(m=>m.id)),[103],'Deck and division scopes must intersect');
+assert.deepEqual(filterDivision('APEX_2').map(e=>e.division),['APEX_2','APEX_2','APEX_2']);
+assert.deepEqual(filterDivision('2').flatMap(e=>e.matches.map(m=>m.id)),[102,103],'Legacy division suffix remains supported');
+assert.deepEqual(filterDivision('ELITE_2'),[]);
+assert.deepEqual(filterDivision(''),mixedDivisionEvents,'No division filter must preserve the complete calendar');
+assert.equal(JSON.stringify(mixedDivisionEvents),mixedBefore,'Filtering must never modify persisted schedule data');
+
 
 const participantPolicy = require('../assets/source/javascript/shared/participant-policy.js');
 const participantOriginal = JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/browser-participant-policy-originals.json'),'utf8'));
