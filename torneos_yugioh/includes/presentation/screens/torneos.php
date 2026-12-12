@@ -34,6 +34,7 @@
                         $tableStatus = (string) ($competition['status'] ?? 'pending_configuration');
                         $tableStatusKey = ygo_normalize_status_key($tableStatus);
                         $tableStatusLabels = ygo_event_status_labels() + ['draft' => 'Pendiente configuracion', 'finalized' => 'Finalizado'];
+                        if (($competition['availability_enabled'] ?? true) === false) $tableStatusLabels[$tableStatus] = 'Desactivado';
                         $tableStatusClass = ygo_event_status_class($tableStatus);
                         $tableDivision = (string) (($competition['division_code'] ?? '') ?: 'General');
                         $tableRuleset = (string) (($competition['event_ruleset'] ?? '') ?: 'custom');

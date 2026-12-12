@@ -54,7 +54,7 @@ $matchTypeOptions = $matchTypes ?: [
     ['code' => '3v3', 'label' => '3v3', 'participants_per_side' => 3],
 ];
 $todayIso = date('Y-m-d');
-$currentEventsByFormat = \StationX\Yugioh\Application\Presentation\DashboardProjection::eventsByFormat($competitions, $eventRulesetOptions);
+$currentEventsByFormat = \StationX\Yugioh\Application\Presentation\DashboardProjection::eventsByFormat(array_values(array_filter($competitions, static fn(array $c): bool => ($c['availability_enabled'] ?? true) !== false)), $eventRulesetOptions);
 $recentResults = \StationX\Yugioh\Application\Presentation\DashboardProjection::recentResults($fixtures, $todayIso, $presentationLabels, 'ygo_ui_match_label');
 [$activeDashboardEvents, $activeEventCount, $totalFixtureMatches, $totalFinalizedMatches] = \StationX\Yugioh\Application\Presentation\DashboardProjection::fixtureCounts($currentEventsByFormat, $fixtures);
 [$pendingConfigEventCount, $pendingEventCount, $completedEventCount, $cancelledEventCount, $activeGameRuleCount, $deckWithTeamCount, $deckWithoutTeamCount, $deckWithMediaCount, $eventsWithoutDateCount, $scheduledFixtureMatches, $nextDashboardEvent] = \StationX\Yugioh\Application\Presentation\DashboardSummaryProjection::build($competitions, $gameRules, $allDecks, $fixtures, $activeDashboardEvents, 'ygo_normalize_status_key');

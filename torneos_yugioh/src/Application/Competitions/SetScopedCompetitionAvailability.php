@@ -65,6 +65,7 @@ final readonly class SetScopedCompetitionAvailability
             // Reopening only selected divisions must not reopen siblings hidden by
             // an older event-wide disable, where their individual flag was still on.
             $eventAfter = $scope === 'event' ? $enabled : $before || $enabled;
+            $anyDivisionEnabled = false;
             foreach ($actual as $id => $value) {
                 $after =
                     $scope === 'event'
@@ -72,11 +73,15 @@ final readonly class SetScopedCompetitionAvailability
                         : (in_array($id, $ids, true)
                             ? $enabled
                             : $before && (bool) $value);
+                $anyDivisionEnabled = $anyDivisionEnabled || $after;
                 if ((bool) $value === $after) {
                     continue;
                 }
                 $this->store->saveDivision($id, $after);
                 $this->store->auditDivision($id, $competitionId, (bool) $value, $after);
+            }
+            if ($actual && !$anyDivisionEnabled) {
+                $eventAfter = false;
             }
             if ($before !== $eventAfter) {
                 $this->store->save($competitionId, $eventAfter);
