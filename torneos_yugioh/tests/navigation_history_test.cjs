@@ -390,8 +390,142 @@ console.log('Audit and bracket policies: legacy filter and projection parity ver
   assert.equal(await api.flushJudgeLiveSync(),false);
   assert.equal(requests.length,count,'Conflict requires review rather than overwriting another judge');
   const lpSource=fs.readFileSync(path.join(__dirname,'../assets/source/javascript/14-life-point-calculator.js'),'utf8');
-  assert(lpSource.includes('const saved = await flushJudgeLiveSync();'));
+  assert(lpSource.includes('let saved = await flushJudgeLiveSync();'));
   assert(lpSource.includes('if (!saved)'));
   assert(!lpSource.includes('clearTimeout(liveDuelSyncTimer)'));
   console.log('Duel checkpoints: ordered writes, poll race, modal switch, retry, conflict and zero LP verified.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Isolated browser regression: use the real recovery, dice and submit adapters.
+// All HTTP writes terminate at duel.test; no production match is modified.
+async function verifyOpeningPersistence() {
+  const { chromium } = require('playwright');
+  const root = path.resolve(__dirname, '..');
+  const read = name => fs.readFileSync(path.join(root, 'assets/source/javascript', name), 'utf8');
+  const diceSource = read('09-capture-dice.js');
+  const lpSource = read('14-life-point-calculator.js');
+  const timerSource = read('11-duel-timer.js');
+  function between(source, start, end) {
+    const a = source.indexOf(start), b = source.indexOf(end, a);
+    assert(a >= 0 && b > a, `Missing adapter boundary ${start}`);
+    return source.slice(a, b);
+  }
+  const runtime = `(() => {
+    let activeResultCaptureMatchId = '9001', applyingLiveDuelState = false, liveDuelRevision = 0;
+    const resultCaptureModalNode = document.querySelector('[data-result-capture-modal]');
+    const match = window.initialMatch;
+    const allMatchList = () => [match];
+    const resultLpStorageKey = n => 'lp-test-' + n;
+    const duelTimerElapsed = runtime => Number(runtime.baseElapsed || 0);
+    const persistDuelTimer = () => {};
+    const updateResultDie = () => {};
+    const validateSurrenderTurn = () => true;
+    const setResultSaveState = value => { document.querySelector('[data-result-save-state]').textContent = value; };
+    const rollOpeningDice = () => ({a:3,b:4,winner:'B',attempts:[{a:3,b:4}]});
+    const syncResultCaptureSummary = () => { document.querySelector('[name=result_duel_details]').value = JSON.stringify(captureDuelDetails()); };
+    ${between(diceSource,'  function parseJsonValue(', '  function setResultCaptureText(')}
+    ${between(diceSource,'  function selectedCaptureMatch(', '  function setResultArenaArt(')}
+    ${read('10-live-duel-state.js').split('// @runtime-start')[1]}
+    ${between(timerSource,'  function beginDuel(', '  function soundDuelAlarm(')}
+    ${between(lpSource, "    const rollButton = resultCaptureModalNode.querySelector('[data-result-roll-dice]');", '    duelTimerConfirmNode?.querySelector(')}
+    const form = resultCaptureModalNode.querySelector('[data-result-capture-form]');
+    ${between(lpSource, "    let submittingPersistedResult = false;", '\n  }\n\n  syncResultRoundOptions();')}
+    document.querySelector('[data-test-begin]').addEventListener('click',()=>beginDuel(1,'none'));
+    window.testCapture={syncJudgeLiveDuel,flushJudgeLiveSync,scheduleJudgeLiveSync,captureDuelDetails,judgeLiveDuelPayload,
+      seedPhantom(){duelTimerState.set(1,{duelStarted:true});},
+      isStarted(){return Boolean(duelTimerState.get(1)?.duelStarted);}};
+    void syncJudgeLiveDuel();
+  })();`;
+  new vm.Script(runtime, {filename:'capture-browser-runtime.js'});
+  const controls = Array.from({length:5}, (_,i)=>i+1).map(n=>`
+    <input data-result-capture-duel="${n}" name="d${n}">
+    <input data-result-capture-method="${n}"><input data-result-capture-turns="${n}">
+    <input data-result-capture-lp-a="${n}" value="8000"><input data-result-capture-lp-b="${n}" value="8000">
+    <input data-result-duel-turn-choice="${n}" type="hidden">
+    <span data-result-duel-dice-a="${n}"></span><span data-result-duel-dice-b="${n}"></span>`).join('');
+  const markup = `<!doctype html><html><body><main data-result-capture-modal>
+    <form data-result-capture-form method="POST" action="/">
+    <input name="action" value="save_match_result" type="hidden"><input name="match_id" value="9001" type="hidden">
+    <input name="result_dice_roll" data-result-capture-dice-json type="hidden">
+    <input name="result_turn_choice" data-result-capture-turn-choice type="hidden">
+    <input name="result_duel_details" type="hidden">${controls}
+    <p data-result-live-sync></p><p data-result-save-state></p><p data-result-capture-dice-summary></p>
+    <button type="button" data-result-roll-dice>Lanzar dado</button>
+    <section data-result-turn-choice-panel hidden><p data-result-turn-choice-question></p>
+    <button type="button" data-result-turn-select="first">Primero</button>
+    <button type="button" data-result-turn-select="second">Segundo</button></section>
+    <button type="button" data-test-begin>Comenzar duelo</button>
+    <button type="submit" data-result-capture-save>Guardar cambios</button></form></main>
+    <script>window.initialMatch=__MATCH__;</script></body></html>`;
+  const browser = await chromium.launch({headless:true});
+  try {
+    for (const width of [390,1440]) {
+      const context = await browser.newContext({viewport:{width,height:850}});
+      const page = await context.newPage();
+      const choice = width === 390 ? 'segundo' : 'primero';
+      const expectedStarts = choice === 'segundo' ? 'A' : 'B';
+      const errors = [], checkpoints = [], posts = [];
+      let state = {duel_number:1,status:'setup',turn_count:0,turn_history:[],lp_a:8000,lp_b:8000}, revision=1;
+      let savedMatch = {id:9001,duels:[],duel_details:'[]'};
+      page.on('pageerror',error=>{ errors.push(error.message); console.error('Capture browser error:',error.message); });
+      await page.route('https://duel.test/**', async route=>{
+        const request=route.request(), url=new URL(request.url());
+        if (url.searchParams.get('api')==='duel_session') {
+          if(request.method()==='POST') {
+            const values=Object.fromEntries([...request.postData().matchAll(/name="([^"]+)"\r\n\r\n([^]*?)(?=\r\n------)/g)].map(m=>[m[1],m[2]]));
+            const incoming=JSON.parse(values.payload);
+            assert.equal(Number(values.revision),revision);
+            state=incoming; revision++; checkpoints.push(JSON.parse(JSON.stringify(state)));
+          }
+          return route.fulfill({json:{ok:true,state,revision}});
+        }
+        if(request.method()==='POST') {
+          const values=Object.fromEntries(new URLSearchParams(request.postData()));
+          posts.push(values);
+          savedMatch={...savedMatch,dice_roll:values.result_dice_roll,turn_choice:values.result_turn_choice,duel_details:values.result_duel_details};
+          return route.fulfill({contentType:'text/html',body:markup.replace('__MATCH__',JSON.stringify(savedMatch))});
+        }
+        return route.fulfill({contentType:'text/html',body:markup.replace('__MATCH__',JSON.stringify(savedMatch))});
+      });
+      await page.addInitScript(read('shared/browser-transport.js'));
+      await page.addInitScript(`document.addEventListener('DOMContentLoaded',()=>{${runtime}})`);
+      await page.goto('https://duel.test/');
+      await page.waitForFunction(()=>Boolean(document.querySelector('[data-result-live-sync]').textContent));
+      assert.deepEqual(errors,[]);
+      assert((await page.textContent('[data-result-live-sync]')).includes('Sincronizado'), await page.textContent('[data-result-live-sync]'));
+      assert.equal(await page.evaluate(async()=>{window.testCapture.seedPhantom();await window.testCapture.syncJudgeLiveDuel();return window.testCapture.isStarted();}),false,'A stale browser cache cannot start a server-side setup duel');
+      await page.click('[data-result-roll-dice]');
+      await page.waitForFunction(()=>document.querySelector('[data-result-live-sync]').textContent.includes('Guardado'));
+      assert.equal(checkpoints[0].dice_a,3); assert.equal(checkpoints[0].dice_b,4);
+      assert.equal(checkpoints[0].dice_winner,'B');
+      assert.equal(checkpoints[0].turn_decision,'');
+      await page.reload();
+      await page.waitForFunction(()=>!document.querySelector('[data-result-turn-choice-panel]').hidden);
+      assert((await page.textContent('[data-result-capture-dice-summary]')).includes('3'));
+      assert.equal(await page.inputValue('[data-result-capture-turn-choice]'),'');
+      await page.click(`[data-result-turn-select=${choice === 'segundo' ? 'second' : 'first'}]`);
+      await page.waitForFunction(()=>document.querySelector('[data-result-live-sync]').textContent.includes('Guardado'));
+      assert.equal(state.starts_player,expectedStarts); assert.equal(state.turn_decision,choice);
+      await page.reload();
+      await page.waitForFunction(value=>document.querySelector('[data-result-capture-turn-choice]').value.includes(value),choice);
+      assert.equal(await page.evaluate(()=>window.testCapture.isStarted()),false,'Choosing the start does not start the duel');
+      await page.click('[data-test-begin]');
+      await page.waitForFunction(()=>document.querySelector('[data-result-live-sync]').textContent.includes('Guardado'));
+      assert.equal(state.status,'running');
+      await page.reload();
+      await page.waitForFunction(()=>window.testCapture?.isStarted());
+      const opening=JSON.parse(await page.inputValue('[data-result-capture-dice-json]'));
+      assert.deepEqual([opening.a,opening.b,opening.winner,opening.chosen_by,opening.choice,opening.starts],[3,4,'B','B',choice,expectedStarts]);
+      await Promise.all([page.waitForNavigation(),page.click('[data-result-capture-save]')]);
+      assert.equal(posts.length,1,'Save must submit once after the live-state acknowledgement');
+      const posted=JSON.parse(posts[0].result_dice_roll), detail=JSON.parse(posts[0].result_duel_details)[0];
+      assert.equal(posted.choice,choice); assert.equal(posted.starts,expectedStarts);
+      assert.equal(detail.turn_chosen_by,'B'); assert.equal(detail.duel_started,true);
+      assert.equal(detail.dice_winner,'B'); assert.equal(detail.turn_decision,choice);
+      assert.deepEqual(errors,[]);
+      await context.close();
+    }
+  } finally { await browser.close(); }
+  console.log('Duel opening: immediate dice save, reload, first/second choice, start and native form POST verified at 390/1440px.');
+}
+verifyOpeningPersistence().catch(error=>{console.error(error);process.exitCode=1;});
