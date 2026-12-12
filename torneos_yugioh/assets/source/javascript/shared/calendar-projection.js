@@ -332,8 +332,12 @@
     normalize,
     calendarProfileScope,
     calendarMatchBelongsToScope,
+    calendarCompletion,
   }) {
     const query = normalize(search);
+    const belongsToDivision = (key) =>
+      String(key || "") === division ||
+      String(key || "").endsWith(`_${division}`);
     return calendarEvents()
       .map((event) => {
         if (!calendarProfileScope) return event;
@@ -345,17 +349,33 @@
           : null;
       })
       .filter(Boolean)
+      .map((event) => {
+        if (!division) return event;
+        const matches = event.matches || [];
+        // A stored league day can contain several divisions. Its parent division
+        // is metadata, not the identity of every scheduled match in that day.
+        if (!matches.length)
+          return belongsToDivision(event.division) ? event : null;
+        const scopedMatches = matches.filter((match) =>
+          belongsToDivision(match.division || event.division),
+        );
+        if (!scopedMatches.length) return null;
+        return {
+          ...event,
+          division,
+          matches: scopedMatches,
+          completion: calendarCompletion
+            ? calendarCompletion(scopedMatches)
+            : event.completion,
+        };
+      })
+      .filter(Boolean)
       .filter((event) => {
         const haystack = normalize(
           `${event.title} ${event.meta} ${event.type} ${event.division} ${event.status}`,
         );
-        const eventDivision = String(event.division || "");
         return (
-          (!type || event.type === type) &&
-          (!division ||
-            eventDivision === division ||
-            eventDivision.endsWith(`_${division}`)) &&
-          (!query || haystack.includes(query))
+          (!type || event.type === type) && (!query || haystack.includes(query))
         );
       });
   }

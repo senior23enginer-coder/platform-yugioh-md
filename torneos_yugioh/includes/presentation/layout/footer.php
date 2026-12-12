@@ -119,7 +119,7 @@ if (is_file($stationxReleasePath)) {
 <script src="./assets/modules/matches/turn-confirmation.js?v=20261212-turn-confirm-1" defer></script>
 <link rel="stylesheet" href="./assets/modules/matches/lp-history.css?v=20261212-lp-history-1">
 <script src="./assets/modules/matches/lp-history.js?v=20261212-lp-history-1" defer></script>
-<script src="./assets/app.js?v=20261212-event-availability-1" defer></script>
+<script src="./assets/app.js?v=20261212-division-calendar-1" defer></script>
 <link rel="stylesheet" href="./assets/modules/deck-guide/analysis-progress.css?v=20261121-task-grid-1">
 <script src="./assets/modules/deck-guide/analysis-progress.js?v=20261121-task-grid-1" defer></script>
 <script src="./assets/match-editor.js?v=20261027-participants-103" defer></script>

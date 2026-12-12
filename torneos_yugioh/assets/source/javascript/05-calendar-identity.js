@@ -360,7 +360,7 @@
       calendarEvents, type: calendarType ? calendarType.value : '',
       division: calendarDivision ? calendarDivision.value : '',
       search: calendarSearch ? calendarSearch.value : '',
-      normalize, calendarProfileScope, calendarMatchBelongsToScope
+      normalize, calendarProfileScope, calendarMatchBelongsToScope, calendarCompletion
     });
   }
 
