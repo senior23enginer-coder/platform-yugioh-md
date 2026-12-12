@@ -1,0 +1,41 @@
+.result-turn-confirmation {
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 1.5rem;
+  border: 1px solid #315677;
+  border-radius: 1rem;
+  background: #091b2d;
+  color: #e9f1ff;
+  box-shadow: 0 1.5rem 5rem #0009;
+}
+.result-turn-confirmation::backdrop {
+  background: #000a;
+}
+.result-turn-confirmation h2 {
+  margin: 0 0 1rem;
+  font-size: 1.4rem;
+}
+.result-turn-confirmation p {
+  overflow-wrap: anywhere;
+}
+.result-turn-confirmation footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.result-turn-confirmation button {
+  min-height: 44px;
+}
+.result-turn-confirmation button:focus-visible {
+  outline: 3px solid #ffda63;
+  outline-offset: 3px;
+}
+@media (max-width: 480px) {
+  .result-turn-confirmation footer button {
+    flex: 1 1 100%;
+  }
+}

@@ -59,3 +59,8 @@ Un reporte retrospectivo explícito del editor (`reported_result: true`) admite 
 El lector de `duel_session` repone los dos valores del dado, su ganador, la decisión primero/segundo y el jugador inicial tanto en pantalla como en los campos ocultos del POST nativo. Recuperar solo los LP y el turno dejaba la apertura vacía después de recargar y bloqueaba el guardado posterior. El estado remoto decide si el duelo empezó; un temporizador antiguo del navegador no puede iniciar un duelo que el servidor mantiene en preparación.
 
 La tirada se encola al pulsar el botón, antes de terminar su animación. Su ganador se conserva aunque todavía no exista elección de turno. La animación no puede alterar otra partida abierta ni reemplazar una elección más reciente. «Guardar cambios» espera la cola, guarda la instantánea actual y finalmente envía el formulario una sola vez. La regresión aislada de navegador cubre 390 y 1440 px, recargas después de tirar/elegir/comenzar y los campos realmente enviados al POST, sin escribir en producción.
+
+
+### Confirmación de fin de turno
+
+«Terminar turno» abre el diálogo «Pasar al siguiente turno», que identifica el turno y el participante que siguen. Cancelar, pulsar Escape o cerrar la consola no modifica ni guarda el turno. Confirmar con «Terminar turno» vuelve a comprobar partida, duelo y turno actuales antes de añadir una única entrada y persistirla mediante la cola existente. Si otra pantalla avanzó el turno mientras se confirmaba, la confirmación antigua se descarta.

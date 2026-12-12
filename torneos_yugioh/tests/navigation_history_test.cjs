@@ -405,6 +405,7 @@ async function verifyOpeningPersistence() {
   const diceSource = read('09-capture-dice.js');
   const lpSource = read('14-life-point-calculator.js');
   const timerSource = read('11-duel-timer.js');
+  const dashboardSource = read('13-results-dashboard.js');
   function between(source, start, end) {
     const a = source.indexOf(start), b = source.indexOf(end, a);
     assert(a >= 0 && b > a, `Missing adapter boundary ${start}`);
@@ -419,6 +420,7 @@ async function verifyOpeningPersistence() {
     const duelTimerElapsed = runtime => Number(runtime.baseElapsed || 0);
     const persistDuelTimer = () => {};
     const updateResultDie = () => {};
+    const matchSideLabel = (match,side) => side === 'a' ? 'Player A' : 'Player B';
     const validateSurrenderTurn = () => true;
     const setResultSaveState = value => { document.querySelector('[data-result-save-state]').textContent = value; };
     const rollOpeningDice = () => ({a:3,b:4,winner:'B',attempts:[{a:3,b:4}]});
@@ -430,6 +432,7 @@ async function verifyOpeningPersistence() {
     ${between(lpSource, "    const rollButton = resultCaptureModalNode.querySelector('[data-result-roll-dice]');", '    duelTimerConfirmNode?.querySelector(')}
     const form = resultCaptureModalNode.querySelector('[data-result-capture-form]');
     ${between(lpSource, "    let submittingPersistedResult = false;", '\n  }\n\n  syncResultRoundOptions();')}
+    resultCaptureModalNode.addEventListener('click',async event=>{${between(dashboardSource,"    const endTurn = event.target.closest('[data-result-turn-end]');","    const toggle = event.target.closest('[data-result-timer-toggle]');")}});
     document.querySelector('[data-test-begin]').addEventListener('click',()=>beginDuel(1,'none'));
     window.testCapture={syncJudgeLiveDuel,flushJudgeLiveSync,scheduleJudgeLiveSync,captureDuelDetails,judgeLiveDuelPayload,
       seedPhantom(){duelTimerState.set(1,{duelStarted:true});},
@@ -443,7 +446,7 @@ async function verifyOpeningPersistence() {
     <input data-result-capture-lp-a="${n}" value="8000"><input data-result-capture-lp-b="${n}" value="8000">
     <input data-result-duel-turn-choice="${n}" type="hidden">
     <span data-result-duel-dice-a="${n}"></span><span data-result-duel-dice-b="${n}"></span>`).join('');
-  const markup = `<!doctype html><html><body><main data-result-capture-modal>
+  const markup = `<!doctype html><html><head><style>${fs.readFileSync(path.join(root,'assets/modules/matches/turn-confirmation.css'),'utf8')}</style></head><body><main data-result-capture-modal>
     <form data-result-capture-form method="POST" action="/">
     <input name="action" value="save_match_result" type="hidden"><input name="match_id" value="9001" type="hidden">
     <input name="result_dice_roll" data-result-capture-dice-json type="hidden">
@@ -454,7 +457,7 @@ async function verifyOpeningPersistence() {
     <section data-result-turn-choice-panel hidden><p data-result-turn-choice-question></p>
     <button type="button" data-result-turn-select="first">Primero</button>
     <button type="button" data-result-turn-select="second">Segundo</button></section>
-    <button type="button" data-test-begin>Comenzar duelo</button>
+    <button type="button" data-test-begin>Comenzar duelo</button><button type="button" data-result-turn-end="1">Terminar turno</button>
     <button type="submit" data-result-capture-save>Guardar cambios</button></form></main>
     <script>window.initialMatch=__MATCH__;</script></body></html>`;
   const browser = await chromium.launch({headless:true});
@@ -488,6 +491,7 @@ async function verifyOpeningPersistence() {
         return route.fulfill({contentType:'text/html',body:markup.replace('__MATCH__',JSON.stringify(savedMatch))});
       });
       await page.addInitScript(read('shared/browser-transport.js'));
+      await page.addInitScript(fs.readFileSync(path.join(root,'assets/modules/matches/turn-confirmation.js'),'utf8'));
       await page.addInitScript(`document.addEventListener('DOMContentLoaded',()=>{${runtime}})`);
       await page.goto('https://duel.test/');
       await page.waitForFunction(()=>Boolean(document.querySelector('[data-result-live-sync]').textContent));
@@ -516,6 +520,26 @@ async function verifyOpeningPersistence() {
       await page.waitForFunction(()=>window.testCapture?.isStarted());
       const opening=JSON.parse(await page.inputValue('[data-result-capture-dice-json]'));
       assert.deepEqual([opening.a,opening.b,opening.winner,opening.chosen_by,opening.choice,opening.starts],[3,4,'B','B',choice,expectedStarts]);
+      const beforeTurnWrites=checkpoints.length;
+      await page.click('[data-result-turn-end]');
+      await page.locator('dialog[open]').waitFor();
+      assert.equal(await page.textContent('dialog h2'),'Pasar al siguiente turno');
+      assert.equal(checkpoints.length,beforeTurnWrites,'Opening the confirmation cannot save a turn');
+      const dialogBounds=await page.locator('dialog').boundingBox();
+      assert(dialogBounds.x>=0 && dialogBounds.x+dialogBounds.width<=width,'Confirmation fits the viewport');
+      await page.click('[data-turn-cancel]');
+      await page.locator('dialog[open]').waitFor({state:'hidden'});
+      assert.equal(state.turn_count,0,'Cancel must not finish the turn');
+      await page.click('[data-result-turn-end]');
+      await page.keyboard.press('Escape');
+      await page.locator('dialog[open]').waitFor({state:'hidden'});
+      assert.equal(checkpoints.length,beforeTurnWrites,'Escape must not save a turn');
+      await page.click('[data-result-turn-end]');
+      await page.click('[data-turn-confirm]');
+      await page.waitForFunction(()=>document.querySelector('[data-result-capture-turns="1"]').value==='1' && document.querySelector('[data-result-live-sync]').textContent.includes('Guardado'));
+      assert.equal(checkpoints.length,beforeTurnWrites+1,'Confirm saves exactly one turn');
+      assert.equal(state.turn_count,1);
+      assert.equal(state.active_side,expectedStarts==='A'?'B':'A');
       await Promise.all([page.waitForNavigation(),page.click('[data-result-capture-save]')]);
       assert.equal(posts.length,1,'Save must submit once after the live-state acknowledgement');
       const posted=JSON.parse(posts[0].result_dice_roll), detail=JSON.parse(posts[0].result_duel_details)[0];
@@ -526,6 +550,6 @@ async function verifyOpeningPersistence() {
       await context.close();
     }
   } finally { await browser.close(); }
-  console.log('Duel opening: immediate dice save, reload, first/second choice, start and native form POST verified at 390/1440px.');
+  console.log('Duel opening and turn confirmation: reload, first/second choice, cancel/Escape/confirm, persistence and native POST verified at 390/1440px.');
 }
 verifyOpeningPersistence().catch(error=>{console.error(error);process.exitCode=1;});
