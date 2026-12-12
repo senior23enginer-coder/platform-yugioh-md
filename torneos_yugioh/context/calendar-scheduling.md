@@ -78,3 +78,12 @@ Los eventos desactivados permanecen consultables y reactivables, con sus resulta
 Una jornada persistida de liga puede agrupar combates de varias divisiones aunque su cabecera conserve la división principal. El filtro del calendario selecciona por la división de cada combate y recalcula la finalización con ese subconjunto; no descarta una segunda división por la cabecera de la jornada. La consulta sin filtro conserva todos los combates. Los filtros de deck/equipo y división se intersectan sin modificar fechas, fixtures ni resultados.
 
 La disponibilidad del evento afecta únicamente la visibilidad del calendario/alertas y la posibilidad de jugar: desactivarlo no elimina su programación ni la consulta en Centro de partidas o en la ficha del evento. Las pruebas sintéticas cubren jornadas mixtas, días con solo segunda división, finalización y ausencia de mutaciones; la auditoría de producción cruza los decks asignados con los cruces de ida/vuelta, fechas y sus representaciones.
+
+
+## Activación por liga o división
+
+La ficha abre una modal con alcance de evento completo o divisiones seleccionadas, acción Activar/Desactivar y selección de una, varias o todas las divisiones. Cancelar o Escape no escribe. Los eventos sin divisiones mantienen solo el alcance completo.
+
+Cada división conserva `sx_ygo_divisions.execution_enabled`, independiente de su archivo/actividad y de sus fechas. `SetScopedCompetitionAvailability` bloquea primero el evento y después sus divisiones en orden de ID, valida temporada, pertenencia y una instantánea optimista de todas las divisiones y guarda el cambio y su auditoría en una única transacción; respeta transacciones prestadas. Activar/desactivar el evento completo aplica a todas sus divisiones. Activar una selección reabre el evento si hace falta, manteniendo desactivadas las demás divisiones que estaban ocultas por el bloqueo global anterior.
+
+La visibilidad de un combate exige evento y división habilitados. La proyección descarta las jornadas sin combates visibles y preserva los demás combates de una jornada compartida. Centro de partidas y programación conservan todos los registros. Las escrituras de resultados y de duelo en vivo también consultan el bloqueo de división en servidor; el calendario y las notificaciones no son una barrera de autorización.

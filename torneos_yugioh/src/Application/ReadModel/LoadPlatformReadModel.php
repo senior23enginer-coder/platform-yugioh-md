@@ -21,6 +21,12 @@ final readonly class LoadPlatformReadModel
         $dbDivisions = $this->reader->divisions($seasonId);
 
         $divisions = PlatformDeckProjection::divisions($dbDivisions, $fallbackDivisions);
+        foreach ($dbDivisions as $division) {
+            if (isset($divisions[$division['code']])) {
+                $divisions[$division['code']]['execution_enabled'] =
+                    (int) ($division['execution_enabled'] ?? 1);
+            }
+        }
 
         $deckRows = $this->reader->decks();
         ['divisions' => $divisions, 'allDecks' => $allDecks] = PlatformDeckProjection::decks(

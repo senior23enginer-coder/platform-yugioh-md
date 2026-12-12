@@ -4,7 +4,7 @@
   const pending=v=>['PENDIENTE','EN CURSO','REQUIERE D5'].includes(String(v||'PENDIENTE').trim().toUpperCase());
   function build(data,matches){
     const events=new Map((data.competitions||[]).filter(c=>Number(c.execution_enabled??1)!==0&&!['cancelled','canceled','anulado','cancelado','closed','completed','finished'].includes(String(c.status||'').toLowerCase())).map(c=>[Number(c.id),c]));
-    const rows=(matches||[]).filter(m=>m.id&&m.scheduled_on===data.serverToday&&pending(m.estado||m.status)&&(!m.competition_id||events.has(Number(m.competition_id)))).map(m=>({...m,kind:'match',event:events.get(Number(m.competition_id))}));
+    const rows=(matches||[]).filter(m=>m.id&&m.scheduled_on===data.serverToday&&pending(m.estado||m.status)&&(!m.competition_id||events.has(Number(m.competition_id)))&&(root.StationXAvailability?.matchEnabled(data,m)??true)).map(m=>({...m,kind:'match',event:events.get(Number(m.competition_id))}));
     for(const m of data.ffaMatches||[]){if(m.scheduled_on!==data.serverToday||!pending(m.status||m.state?.status)||!events.has(Number(m.competition_id)))continue;rows.push({...m,kind:'ffa',event:events.get(Number(m.competition_id)),estado:m.status||m.state?.status});}
     return [...new Map(rows.map(m=>[m.kind+':'+m.id,m])).values()].sort((a,b)=>String(a.starts_at||'99:99').localeCompare(String(b.starts_at||'99:99'))||Number(a.id)-Number(b.id));
   }

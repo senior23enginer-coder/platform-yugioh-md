@@ -45,6 +45,7 @@
       match.id
       && match.competition_id
       && activeIds.has(String(match.competition_id))
+      && (window.StationXAvailability?.matchEnabled(data, match) ?? true)
       && !['FINALIZADA', 'completed', 'finalizada', 'cancelled', 'canceled', 'anulado'].includes(String(match.estado || match.status || ''))
     );
   }

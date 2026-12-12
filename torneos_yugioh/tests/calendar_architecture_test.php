@@ -676,6 +676,98 @@ calendarCheck(
     'Unchanged save wrote audit',
 );
 
+$scopedDb = new PDO('sqlite::memory:');
+$scopedDb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$scopedDb->exec(
+    'CREATE TABLE sx_ygo_competitions(id INTEGER PRIMARY KEY,season_id INTEGER,active INTEGER,execution_enabled INTEGER,status TEXT,type TEXT); CREATE TABLE sx_ygo_divisions(id INTEGER PRIMARY KEY,season_id INTEGER,league_competition_id INTEGER,active INTEGER,execution_enabled INTEGER); CREATE TABLE sx_ygo_matches(id INTEGER PRIMARY KEY,competition_id INTEGER,division_id INTEGER,scheduled_on TEXT); CREATE TABLE sx_ygo_audit_log(entity_type TEXT,entity_id INTEGER,action TEXT,payload TEXT); INSERT INTO sx_ygo_competitions VALUES(1,1,1,1,"active","league"),(2,1,1,1,"active","league"); INSERT INTO sx_ygo_divisions VALUES(11,1,1,1,1),(12,1,1,1,1),(21,1,2,1,1); INSERT INTO sx_ygo_matches VALUES(1,1,11,"2027-01-01"),(2,1,12,"2027-01-02"),(3,2,21,"2027-01-03")',
+);
+$scoped = new \StationX\Yugioh\Application\Competitions\SetScopedCompetitionAvailability(
+    new \StationX\Yugioh\Infrastructure\Persistence\Competitions\PdoCompetitionAvailabilityStore(
+        $scopedDb,
+    ),
+    new \StationX\Yugioh\Infrastructure\Transactions\PdoTransactionBoundary($scopedDb),
+);
+$scopedGuard = new \StationX\Yugioh\Infrastructure\Persistence\Competitions\CompetitionAvailabilityGuard(
+    $scopedDb,
+);
+$snapshot = $scopedDb->query('SELECT * FROM sx_ygo_matches')->fetchAll(PDO::FETCH_ASSOC);
+$scoped->execute(1, 1, false, true, 'divisions', [12], [11 => 1, 12 => 1]);
+$scopedGuard->match(1);
+$scopedGuard->match(3);
+try {
+    $scopedGuard->match(2);
+    throw new RuntimeException('Disabled division accepted play');
+} catch (InvalidArgumentException $e) {
+    calendarCheck($e->getCode() === 403, 'Division rejection must be read-only');
+}
+calendarCheck(
+    (int) $scopedDb
+        ->query('SELECT execution_enabled FROM sx_ygo_divisions WHERE id=11')
+        ->fetchColumn() === 1,
+    'Sibling division changed',
+);
+foreach ([[11 => 1, 12 => 1], [11 => 1]] as $stale) {
+    try {
+        $scoped->execute(1, 1, true, true, 'divisions', [12], $stale);
+        throw new RuntimeException('Stale division state accepted');
+    } catch (InvalidArgumentException $e) {
+        $count++;
+    }
+}
+try {
+    $scoped->execute(1, 1, false, true, 'divisions', [21], [11 => 1, 12 => 0]);
+    throw new RuntimeException('Foreign division accepted');
+} catch (InvalidArgumentException $e) {
+    $count++;
+}
+try {
+    $scoped->execute(1, 1, false, true, 'divisions', [], [11 => 1, 12 => 0]);
+    throw new RuntimeException('Empty division selection accepted');
+} catch (InvalidArgumentException $e) {
+    $count++;
+}
+$scoped->execute(1, 1, false, true, 'event', [], [11 => 1, 12 => 0]);
+calendarCheck(
+    (int) $scopedDb
+        ->query('SELECT SUM(execution_enabled) FROM sx_ygo_divisions WHERE league_competition_id=1')
+        ->fetchColumn() === 0,
+    'Whole league disable did not include divisions',
+);
+$scoped->execute(1, 1, true, false, 'divisions', [12], [11 => 0, 12 => 0]);
+$scopedGuard->match(2);
+try {
+    $scopedGuard->match(1);
+    throw new RuntimeException('Selective reactivation reopened sibling');
+} catch (InvalidArgumentException $e) {
+    $count++;
+}
+$scoped->execute(1, 1, true, true, 'event', [], [11 => 0, 12 => 1]);
+$scopedGuard->match(1);
+calendarCheck(
+    (int) $scopedDb
+        ->query('SELECT SUM(execution_enabled) FROM sx_ygo_divisions WHERE league_competition_id=1')
+        ->fetchColumn() === 2,
+    'Whole league activation did not restore both divisions',
+);
+$scopedDb->beginTransaction();
+$scoped->execute(1, 1, false, true, 'divisions', [11, 12], [11 => 1, 12 => 1]);
+calendarCheck($scopedDb->inTransaction(), 'Scoped save committed borrowed transaction');
+$scopedDb->rollBack();
+$scopedGuard->match(1);
+calendarCheck(
+    $scopedDb->query('SELECT * FROM sx_ygo_matches')->fetchAll(PDO::FETCH_ASSOC) === $snapshot,
+    'Availability changed fixtures or dates',
+);
+// Compatibility with an event disabled before individual division flags existed.
+$scopedDb->exec('UPDATE sx_ygo_competitions SET execution_enabled=0 WHERE id=1');
+$scoped->execute(1, 1, true, false, 'divisions', [12], [11 => 1, 12 => 1]);
+calendarCheck(
+    (int) $scopedDb
+        ->query('SELECT execution_enabled FROM sx_ygo_divisions WHERE id=11')
+        ->fetchColumn() === 0,
+    'Legacy master disable reopened unselected division',
+);
+
 $gateProbe = new class implements
     \StationX\Yugioh\Application\Competitions\CompetitionGateReader,
     \StationX\Yugioh\Application\Competitions\CompetitionDependencyFacts

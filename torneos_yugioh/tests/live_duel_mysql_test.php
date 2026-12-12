@@ -35,8 +35,8 @@ liveCheck((int) $pdo->query('SELECT COUNT(*) FROM information_schema.TABLES WHER
 
 $ddl = [
     'CREATE TABLE sx_ygo_seasons (id INT PRIMARY KEY, status VARCHAR(20), starts_on DATE, ends_on DATE) ENGINE=InnoDB',
-    'CREATE TABLE sx_ygo_competitions (id INT PRIMARY KEY, season_id INT, name VARCHAR(80)) ENGINE=InnoDB',
-    'CREATE TABLE sx_ygo_divisions (id INT PRIMARY KEY, name VARCHAR(80)) ENGINE=InnoDB',
+    'CREATE TABLE sx_ygo_competitions (id INT PRIMARY KEY, season_id INT, name VARCHAR(80), type VARCHAR(20) DEFAULT "league", execution_enabled TINYINT DEFAULT 1) ENGINE=InnoDB',
+    'CREATE TABLE sx_ygo_divisions (id INT PRIMARY KEY, name VARCHAR(80), league_competition_id INT DEFAULT 1, execution_enabled TINYINT DEFAULT 1) ENGINE=InnoDB',
     'CREATE TABLE sx_ygo_teams (id INT PRIMARY KEY, name VARCHAR(80), logo_url VARCHAR(255)) ENGINE=InnoDB',
     'CREATE TABLE sx_ygo_decks (id INT PRIMARY KEY, team_id INT, name VARCHAR(80)) ENGINE=InnoDB',
     'CREATE TABLE sx_ygo_matches (id INT PRIMARY KEY, competition_id INT, division_id INT, deck_a_id INT, deck_b_id INT, status VARCHAR(20), best_of INT, round_number INT, table_number INT, scheduled_on DATE, starts_at TIME) ENGINE=InnoDB',
@@ -48,8 +48,8 @@ foreach ($ddl as $sql) {
     $pdo->exec($sql);
 }
 $pdo->exec("INSERT INTO sx_ygo_seasons VALUES (1,'active',NULL,NULL)");
-$pdo->exec("INSERT INTO sx_ygo_competitions VALUES (1,1,'Test event')");
-$pdo->exec("INSERT INTO sx_ygo_divisions VALUES (1,'Test division')");
+$pdo->exec("INSERT INTO sx_ygo_competitions(id,season_id,name) VALUES (1,1,'Test event')");
+$pdo->exec("INSERT INTO sx_ygo_divisions(id,name) VALUES (1,'Test division')");
 $pdo->exec("INSERT INTO sx_ygo_teams VALUES (1,'Team A',''),(2,'Team B','')");
 $pdo->exec("INSERT INTO sx_ygo_decks VALUES (101,1,'Deck A'),(102,2,'Deck B')");
 $pdo->exec("INSERT INTO sx_ygo_matches VALUES (1,1,1,101,102,'EN CURSO',3,1,1,NULL,NULL)");
@@ -118,6 +118,19 @@ liveCheck($loader->execute(1, false, $now)['state']['surrendered_by'] === 'A', '
 liveCheck((int) $pdo->query('SELECT COUNT(*) FROM sx_ygo_audit_log')->fetchColumn() === 1, 'Surrender audit duplicated');
 liveCheck((int) $pdo->query('SELECT COUNT(*) FROM sx_ygo_match_results')->fetchColumn() === 0, 'Live state modified match result');
 
+// A disabled division must also reject an already-open live console without a write.
+$pdo->exec('UPDATE sx_ygo_divisions SET execution_enabled=0 WHERE id=1');
+$pdo->beginTransaction();
+try {
+    $change($command, 3, 'judge', 'sync', $initial);
+    throw new RuntimeException('Disabled division accepted a live write');
+} catch (InvalidArgumentException $error) {
+    liveCheck($error->getCode() === 403, 'Wrong disabled-division response');
+} finally {
+    $pdo->rollBack();
+}
+liveCheck($otherLoader->execute(1, false, $now)['revision'] === 3, 'Disabled division changed live state');
+$pdo->exec('UPDATE sx_ygo_divisions SET execution_enabled=1 WHERE id=1');
 $pdo->exec("UPDATE sx_ygo_seasons SET status='completed' WHERE id=1");
 $pdo->beginTransaction();
 try {

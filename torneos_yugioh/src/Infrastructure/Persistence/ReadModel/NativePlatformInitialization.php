@@ -15,6 +15,12 @@ final readonly class NativePlatformInitialization implements PlatformInitializat
         \ensure_ygo_tables($this->pdo);
         \ygo_add_column(
             $this->pdo,
+            'sx_ygo_divisions',
+            'execution_enabled',
+            'TINYINT(1) NOT NULL DEFAULT 1',
+        );
+        \ygo_add_column(
+            $this->pdo,
             'sx_ygo_competitions',
             'execution_enabled',
             'TINYINT(1) NOT NULL DEFAULT 1',

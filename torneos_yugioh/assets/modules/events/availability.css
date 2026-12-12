@@ -1,0 +1,77 @@
+.event-availability-dialog {
+  width: min(640px, calc(100vw - 24px));
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid #31526c;
+  border-radius: 16px;
+  background: #091a2b;
+  color: #e5efff;
+}
+.event-availability-dialog::backdrop {
+  background: #000b;
+}
+.event-availability-dialog form {
+  margin: 0;
+}
+.event-availability-dialog header,
+.event-availability-dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px;
+  background: #0d2137;
+}
+.event-availability-dialog h2 {
+  font-size: 1.4rem;
+  margin: 0;
+}
+.event-availability-dialog header p {
+  margin: 6px 0 0;
+}
+.event-availability-body {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+.event-availability-body > label {
+  display: grid;
+  gap: 6px;
+}
+.event-availability-select {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.event-availability-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 10px;
+  border-bottom: 1px solid #31526c;
+  cursor: pointer;
+}
+.event-availability-row input {
+  width: 20px;
+  height: 20px;
+}
+.event-availability-row small {
+  color: #7ee8da;
+}
+@media (max-width: 480px) {
+  .event-availability-dialog footer {
+    flex-wrap: wrap;
+  }
+  .event-availability-dialog footer button {
+    flex: 1;
+  }
+  .event-availability-row {
+    grid-template-columns: 24px 1fr;
+  }
+  .event-availability-row small {
+    grid-column: 2;
+  }
+}

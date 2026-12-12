@@ -17,10 +17,16 @@ final readonly class ProjectCompetitionReadModel
         array $fixtures,
     ): array {
         $leagueDivisionIdsByCompetition = [];
+        $disabledDivisions = [];
         foreach ($dbDivisions as $division) {
             $leagueCompetitionId = (int) ($division['league_competition_id'] ?? 0);
             if ($leagueCompetitionId > 0) {
                 $leagueDivisionIdsByCompetition[$leagueCompetitionId][] = (int) $division['id'];
+                if ((int) ($division['execution_enabled'] ?? 1) === 0) {
+                    $disabledDivisions[$leagueCompetitionId][
+                        (string) ($division['code'] ?? '')
+                    ] = true;
+                }
             }
         }
         $competitionDecksById = [];
@@ -89,7 +95,7 @@ final readonly class ProjectCompetitionReadModel
             $competitionGateById[$competitionId] = $gate;
         }
         unset($competition);
-        foreach ($fixtures as &$rounds) {
+        foreach ($fixtures as $divisionCode => &$rounds) {
             foreach ($rounds as &$round) {
                 foreach ($round['matches'] as &$match) {
                     $competitionId = (int) ($match['competition_id'] ?? 0);
@@ -100,6 +106,11 @@ final readonly class ProjectCompetitionReadModel
                             : ['can_execute' => true, 'message' => 'Sin competencia asociada.'];
                     $match['competition_can_execute'] = (bool) ($gate['can_execute'] ?? true);
                     $match['competition_blocked_reason'] = (string) ($gate['message'] ?? '' ?: '');
+                    if (isset($disabledDivisions[$competitionId][$divisionCode])) {
+                        $match['competition_can_execute'] = false;
+                        $match['competition_blocked_reason'] =
+                            'División desactivada: disponible solo para consulta.';
+                    }
                 }
                 unset($match);
             }
