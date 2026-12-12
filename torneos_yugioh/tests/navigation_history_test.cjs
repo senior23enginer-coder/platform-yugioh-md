@@ -713,3 +713,14 @@ data.divisions.B.execution_enabled=0;
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
 }
+
+// A persisted historical snapshot must never hide newly assigned league decks.
+{
+  const adapter = fs.readFileSync(path.join(__dirname, '../assets/source/javascript/31-event-planning.js'),'utf8');
+  const begin = adapter.indexOf('      let ranking =');
+  const end = adapter.indexOf('      const activeDivision =',begin);
+  assert(begin >= 0 && end > begin);
+  const live = [{id:10,name:'Existing',pj:1},{id:735,name:'Angelechy',pj:0},{id:737,name:'Raise Moon',pj:0}];
+  const result = vm.runInNewContext(adapter.slice(begin,end)+'\nranking', {byDivision:true,competition:{ranking:live},snapshotRows:[{deck_id:10,position:1}],activeKey:'current'});
+  assert.deepEqual(Array.from(result,r=>r.id),[10,735,737],'Historical snapshots cannot remove a new deck or an entire new division');
+}

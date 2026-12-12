@@ -11731,7 +11731,9 @@
       const snapshotRows = snapshots
         .filter((row) => (row.snapshot_key || 'current') === sourceKey)
         .sort((a, b) => Number(a.position || 0) - Number(b.position || 0));
-      let ranking = snapshotRows.length ? snapshotRows.map((row) => {
+      // League divisions use the live complete roster/standings, not a historical
+      // snapshot that can predate newly registered decks or an entire division.
+      let ranking = byDivision && Array.isArray(competition.ranking) ? competition.ranking : snapshotRows.length ? snapshotRows.map((row) => {
         const deck = (data.allDecks || []).find((item) => String(item.id || '') === String(row.deck_id || '')) || {};
         const workflowRow = parseJsonValue(row.payload, {})?.row || {};
         return {
